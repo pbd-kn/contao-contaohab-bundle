@@ -84,6 +84,7 @@ final class ModbusWriteDialog
                 $state['preview'] = [
                     'device' => $deviceId, 'host' => $device['host'], 'profile' => $device['profile'],
                     'setting' => $setting, 'value' => $value, 'expected' => $result['value'],
+                    'readAt' => date('d.m.Y H:i:s T'),
                     'label' => $definition['label'], 'deviceLabel' => $device['label'],
                     'valueLabel' => $definition['options'][$value],
                     'previousLabel' => $definition['options'][$result['value']] ?? ('Unbekannt (' . $result['value'] . ')'),

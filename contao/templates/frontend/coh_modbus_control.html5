@@ -31,7 +31,11 @@ unset($device);
         <?php $writable = ($definition['writable'] ?? true) !== false; ?>
         <article class="coh-modbus-card">
           <h4><?= $escape($definition['label']) ?></h4>
-          <p class="coh-modbus-current">Aktueller Wert: <strong>Noch nicht gelesen</strong></p>
+          <?php if (is_array($preview) && ($preview['device'] ?? '') === (string) $deviceId && ($preview['setting'] ?? '') === (string) $setting): ?>
+          <p class="coh-modbus-current">Zuletzt gelesen: <strong><?= $escape($preview['previousLabel']) ?> (<?= $escape($preview['expected']) ?>)</strong><?php if (isset($preview['readAt'])): ?> · <?= $escape($preview['readAt']) ?><?php endif; ?></p>
+          <?php else: ?>
+          <p class="coh-modbus-current"><?= $writable ? 'Wert wird bei „Änderung prüfen“ gelesen.' : 'Aktueller Wert wird für dieses Feld noch nicht abgefragt.' ?></p>
+          <?php endif; ?>
           <p><?= $escape(explode('. ', $definition['description'], 2)[0]) ?>.</p>
           <?php if (!$writable): ?><p class="coh-modbus-status">Noch nicht zum Schreiben freigegeben</p><?php endif; ?>
           <button type="button" data-modbus-edit data-device="<?= $escape($deviceId) ?>" data-setting="<?= $escape($setting) ?>" aria-haspopup="dialog" aria-controls="<?= $escape($dialogId) ?>"><?= $writable ? '✎ Bearbeiten' : 'ⓘ Beschreibung' ?></button>
@@ -114,6 +118,7 @@ unset($device);
         value.disabled = !writable;
         value.closest('p').hidden = !writable;
         form.querySelector('button[type="submit"]').disabled = !writable;
+        form.querySelector('button[type="submit"]').hidden = !writable;
         form.querySelector('[data-notice]').textContent = [definition?.register, definition?.range, definition?.notice].filter(Boolean).join(' · ');
       };
       panel.querySelectorAll('[data-modbus-edit]').forEach(button => {
