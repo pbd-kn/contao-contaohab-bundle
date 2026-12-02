@@ -9,6 +9,7 @@ use Doctrine\DBAL\Connection;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Security\Csrf\CsrfToken;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
@@ -49,6 +50,13 @@ final class ModbusWriteDialog
                 $devices[$source] = ['label' => (string) $device['geraeteID'], 'host' => $host, 'profile' => $profile];
             }
             $catalogs = [];
+            foreach ($state['readings'] ?? [] as $id => $readings) {
+                foreach ($readings as $setting => $reading) {
+                    if (!isset($devices[$id]) || ($reading['host'] ?? null) !== $devices[$id]['host']) {
+                        unset($state['readings'][$id][$setting]);
+                    }
+                }
+            }
             foreach ($devices as $id => $device) {
                 $catalogs[$device['profile']] ??= self::withoutTimeSettings($this->api(['action' => 'catalog', 'profile' => $device['profile']])['catalog']);
                 $template->modbusDevices += [$id => ['label' => $device['label'], 'catalog' => $catalogs[$device['profile']]]];
@@ -66,8 +74,21 @@ final class ModbusWriteDialog
                 throw new \RuntimeException('Ungültiger Request-Token. Seite neu laden.');
             }
             $action = (string) $request->request->get('modbus_action');
-            if ($action === 'preview') {
-                $state = [];
+            if ($action === 'read') {
+                unset($state['preview'], $state['error'], $state['message']);
+                $deviceId = (string) $request->request->get('modbus_device');
+                $setting = (string) $request->request->get('modbus_setting');
+                $device = $devices[$deviceId] ?? null;
+                $definition = $device ? ($catalogs[$device['profile']][$setting] ?? null) : null;
+                if (!$definition) throw new \InvalidArgumentException('Unbekannte Einstellung.');
+                $result = $this->api($device + ['action' => 'read', 'setting' => $setting])['result'];
+                unset($state['readErrors'][$deviceId][$setting]);
+                $state['readings'][$deviceId][$setting] = [
+                    'label' => ($definition['options'][$result['value']] ?? (string) $result['value']) . (str_starts_with($setting, 'planned.') ? (in_array($setting, ['planned.onGridSoc', 'planned.offGridSoc', 'planned.chargeUpperSoc'], true) ? ' %' : ' (Rohwert)') : ' (' . $result['value'] . ')'),
+                    'readAt' => date('d.m.Y H:i:s T'), 'host' => $device['host'],
+                ];
+            } elseif ($action === 'preview') {
+                $state = array_intersect_key($state, ['readings' => true, 'readErrors' => true]);
                 $deviceId = (string) $request->request->get('modbus_device');
                 $setting = (string) $request->request->get('modbus_setting');
                 $input = (string) $request->request->get('modbus_value');
@@ -81,6 +102,11 @@ final class ModbusWriteDialog
                 }
                 $value = (int) $input;
                 $result = $this->api($device + ['action' => 'preview', 'setting' => $setting, 'value' => $value])['result'];
+                unset($state['readErrors'][$deviceId][$setting]);
+                $state['readings'][$deviceId][$setting] = [
+                    'label' => ($definition['options'][$result['value']] ?? 'Unbekannt') . ' (' . $result['value'] . ')',
+                    'readAt' => date('d.m.Y H:i:s T'), 'host' => $device['host'],
+                ];
                 $state['preview'] = [
                     'device' => $deviceId, 'host' => $device['host'], 'profile' => $device['profile'],
                     'setting' => $setting, 'value' => $value, 'expected' => $result['value'],
@@ -106,6 +132,7 @@ final class ModbusWriteDialog
                     throw new \RuntimeException('Gerätekonfiguration hat sich geändert. Bitte erneut prüfen.');
                 }
                 $definition = $catalogs[$device['profile']][$preview['setting']] ?? null;
+                unset($state['readings'][$preview['device']][$preview['setting']]);
                 if (!$definition || ($definition['writable'] ?? true) === false
                     || !array_key_exists($preview['value'], $definition['options'])) {
                     throw new \RuntimeException('Diese Einstellung oder dieser Auswahlwert ist nicht mehr freigegeben. Bitte erneut prüfen.');
@@ -124,11 +151,22 @@ final class ModbusWriteDialog
         } catch (\Throwable $error) {
             unset($state['preview']);
             $state['error'] = $error->getMessage();
+            if (in_array($action ?? '', ['read', 'preview'], true) && isset($deviceId, $setting)) {
+                unset($state['readings'][$deviceId][$setting]);
+                $state['readErrors'][$deviceId][$setting] = $error->getMessage();
+            }
         }
         $template->modbusState = $state;
         $session->set($key, $state);
         if ($request->isMethod('POST') && (string) $request->request->get('modbus_element') === (string) $elementId) {
-            $state['open'] = true;
+            if ($request->isXmlHttpRequest() && (string) $request->request->get('modbus_action') === 'read') {
+                return new JsonResponse([
+                    'ok' => !isset($state['error']),
+                    'reading' => $state['readings'][$deviceId ?? ''][$setting ?? ''] ?? null,
+                    'error' => $state['error'] ?? null,
+                ], 200, ['Cache-Control' => 'no-store']);
+            }
+            $state['open'] = (string) $request->request->get('modbus_action') !== 'read' || isset($state['error']);
             $session->set($key, $state);
             return new RedirectResponse($request->getUri(), Response::HTTP_SEE_OTHER);
         }

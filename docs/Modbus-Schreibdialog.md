@@ -1,5 +1,21 @@
 # Modbus-Schreibdialog im aktuellen Frontend-Element
 
+Jede Karte bietet unabhängig von der Schreibfreigabe „Aktuellen Wert lesen“.
+Mit JavaScript erfolgt das Lesen ohne Seitenneuladen; offene Bereiche und
+Scrollposition bleiben erhalten. „Alle Werte lesen“ fragt die angezeigten
+Einstellungen nacheinander ab und zeigt Fehler je Feld an. Es gibt keine
+automatische Wiederholung fehlgeschlagener Anfragen. Contao beantwortet diese
+CSRF-geschützten Leseanfragen mit JSON; API-Token bleiben auf dem Server.
+Die neue API-Aktion `read` liest ein einzelnes Holdingregister (FC03) aus
+`controls` oder dem installierten `controlCatalog`; sie erweitert keine
+Schreibfreigaben. Die Anzeige speichert den zuletzt gelesenen Wert mit Zeitpunkt
+in der Sitzung. Batteriegrenzen werden in Prozent angezeigt, Leistungsvorgaben
+bis zur Klärung der Skalierung ausdrücklich als Rohwert.
+Hierfür müssen `sensorCollect/Modbus/ModbusControl.php` und
+`var/www/html/api/coh/modbus-control.php` auf dem Raspberry nach Sicherung
+aktualisiert werden. Die PHP-API lädt beide Dateien je Anfrage; dafür ist kein
+Collector-Neustart erforderlich. Danach gegebenenfalls Contao-Cache erneuern.
+
 Zusätzlich zu den zwei ausgeführten Schreibfreigaben zeigt die Auswahl jetzt
 84 weitere dokumentierte Felder in Gruppen an. Diese sind mit „noch nicht
 freigegeben“ gekennzeichnet; ihre Auswahl zeigt Register und Bereich, schreibt

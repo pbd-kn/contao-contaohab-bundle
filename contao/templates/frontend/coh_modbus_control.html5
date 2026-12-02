@@ -17,6 +17,8 @@ unset($device);
   <summary class="coh-row">⚙️ Wechselrichter / IQBox – Einstellungen</summary>
   <div class="coh-toggle-body">
   <p>Einstellungen nach Themen geordnet. Vor jeder Änderung werden Ausgangswert und Zielwert geprüft und ausdrücklich bestätigt.</p>
+  <button type="button" data-modbus-read-all>Alle Werte lesen</button>
+  <span role="status" data-modbus-read-status></span>
   <?php foreach ($devices as $deviceId => $device): ?>
     <h3><?= $escape($device['label']) ?></h3>
     <?php
@@ -31,14 +33,28 @@ unset($device);
         <?php $writable = ($definition['writable'] ?? true) !== false; ?>
         <article class="coh-modbus-card">
           <h4><?= $escape($definition['label']) ?></h4>
+          <?php if (isset($state['readErrors'][$deviceId][$setting])): ?>
+          <p role="alert">Lesen fehlgeschlagen: <?= $escape($state['readErrors'][$deviceId][$setting]) ?></p>
+          <?php endif; ?>
           <?php if (is_array($preview) && ($preview['device'] ?? '') === (string) $deviceId && ($preview['setting'] ?? '') === (string) $setting): ?>
           <p class="coh-modbus-current">Zuletzt gelesen: <strong><?= $escape($preview['previousLabel']) ?> (<?= $escape($preview['expected']) ?>)</strong><?php if (isset($preview['readAt'])): ?> · <?= $escape($preview['readAt']) ?><?php endif; ?></p>
+          <?php elseif (isset($state['readings'][$deviceId][$setting])): ?>
+          <?php $reading = $state['readings'][$deviceId][$setting]; ?>
+          <p class="coh-modbus-current">Zuletzt gelesen: <strong><?= $escape($reading['label']) ?></strong> · <?= $escape($reading['readAt']) ?></p>
           <?php else: ?>
-          <p class="coh-modbus-current"><?= $writable ? 'Wert wird bei „Änderung prüfen“ gelesen.' : 'Aktueller Wert wird für dieses Feld noch nicht abgefragt.' ?></p>
+          <p class="coh-modbus-current">Kein bestätigter Wert verfügbar.</p>
           <?php endif; ?>
           <p><?= $escape(explode('. ', $definition['description'], 2)[0]) ?>.</p>
           <?php if (!$writable): ?><p class="coh-modbus-status">Noch nicht zum Schreiben freigegeben</p><?php endif; ?>
           <button type="button" data-modbus-edit data-device="<?= $escape($deviceId) ?>" data-setting="<?= $escape($setting) ?>" aria-haspopup="dialog" aria-controls="<?= $escape($dialogId) ?>"><?= $writable ? '✎ Bearbeiten' : 'ⓘ Beschreibung' ?></button>
+          <form method="post" data-modbus-read>
+            <input type="hidden" name="REQUEST_TOKEN" value="<?= $escape($this->modbusRequestToken) ?>">
+            <input type="hidden" name="modbus_element" value="<?= $escape($this->id) ?>">
+            <input type="hidden" name="modbus_action" value="read">
+            <input type="hidden" name="modbus_device" value="<?= $escape($deviceId) ?>">
+            <input type="hidden" name="modbus_setting" value="<?= $escape($setting) ?>">
+            <button type="submit">Aktuellen Wert lesen</button>
+          </form>
         </article>
       <?php endforeach; ?>
       </div>
@@ -99,6 +115,60 @@ unset($device);
   <script>
   (() => {
     const panel = document.currentScript.closest('[data-modbus-control]');
+    const readForms = [...panel.querySelectorAll('[data-modbus-read]')];
+    let reading = false;
+    const readValue = async form => {
+      const card = form.closest('.coh-modbus-card');
+      const output = card.querySelector('.coh-modbus-current');
+      card.querySelector('[role="alert"]')?.remove();
+      output.textContent = 'Wird gelesen …';
+      try {
+        const response = await fetch(window.location.href, {
+          method: 'POST', body: new FormData(form), credentials: 'same-origin',
+          headers: {'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json'}
+        });
+        if (!(response.headers.get('Content-Type') || '').includes('application/json')) {
+          const error = new Error(`Contao liefert eine Seitenantwort statt Lesedaten (HTTP ${response.status}). Bitte Seite neu laden und Anmeldung prüfen.`);
+          error.stopReading = true;
+          throw error;
+        }
+        const result = await response.json();
+        if (!response.ok || !result.ok || !result.reading) throw new Error(result.error || 'Keine gültige Antwort erhalten.');
+        output.textContent = `Zuletzt gelesen: ${result.reading.label} · ${result.reading.readAt}`;
+      } catch (error) {
+        output.textContent = `Lesen fehlgeschlagen: ${error.message}. Kein bestätigter Wert verfügbar.`;
+        if (error.stopReading) throw error;
+      }
+    };
+    const readValues = async forms => {
+      if (reading) return;
+      reading = true;
+      const buttons = [panel.querySelector('[data-modbus-read-all]'), ...readForms.map(form => form.querySelector('button'))];
+      buttons.forEach(button => button.disabled = true);
+      const status = panel.querySelector('[data-modbus-read-status]');
+      try {
+        // Nacheinander lesen: keine parallelen Modbus-Verbindungen aus diesem Bereich.
+        for (let index = 0; index < forms.length; index++) {
+          status.textContent = `Lese ${index + 1} von ${forms.length} …`;
+          await readValue(forms[index]);
+        }
+        status.textContent = 'Abfrage beendet. Ergebnisse stehen an den jeweiligen Feldern.';
+      } catch (error) {
+        status.textContent = 'Abfrage abgebrochen: ' + error.message;
+      } finally {
+        reading = false;
+        buttons.forEach(button => button.disabled = false);
+      }
+    };
+    readForms.forEach(form => form.addEventListener('submit', event => {
+      event.preventDefault();
+      panel.querySelector('[data-modbus-execute]')?.remove();
+      readValues([form]);
+    }));
+    panel.querySelector('[data-modbus-read-all]').addEventListener('click', () => {
+      panel.querySelector('[data-modbus-execute]')?.remove();
+      readValues(readForms);
+    });
     const dialog = panel.querySelector('[data-modbus-dialog]');
     panel.querySelector('[data-modbus-close]').addEventListener('click', () => dialog.close());
     const devices = <?= json_encode($devices, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) ?>;

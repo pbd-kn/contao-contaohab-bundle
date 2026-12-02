@@ -312,6 +312,7 @@
                         <?= renderMinibox ('','💧 Akt. Durchfluss',($Syr_small["FLO"] ?? 0).' l/h') ?>
                         <?= renderMinibox ('','💦 letzte Entnahme',($Syr_small["LTV"] ?? 0).' l') ?>
                         <?= renderMinibox('', '🧭 Druck', number_format((float) ($Syr_small['BAR'] ?? 0) / 1000, 2) . ' bar') ?>
+                        <?= renderMinibox('', '🌡️Temp', number_format((float) ($Syr_small['CEL'] ?? 0) / 10, 2) . ' °C') ?>
                     </div>
                 </div>
             </div>

@@ -12,7 +12,7 @@ $fields = function (string $action) use ($esc): void { ?>
 <?php };
 ?>
 <?php if (!empty($this->writeEnabled)): ?>
-<details class="coh-toggle km271-schedule" id="km271-schedule-<?= $esc($this->id) ?>" <?= $state !== [] ? 'open' : '' ?>>
+<details class="coh-toggle km271-schedule" id="km271-schedule-<?= $esc($this->id) ?>">
     <summary>Heizprogramme und Schaltzeiten</summary>
     <div class="km271-schedule-content">
         <p>Alle Standardprogramme sind auswählbar. Eigene Schaltzeiten werden je Heizkreis unter <strong>Eigen</strong> gespeichert; die Buderus-Standardprogramme bleiben fest vorgegeben.</p>
@@ -39,6 +39,7 @@ $fields = function (string $action) use ($esc): void { ?>
                     </select>
                 </label>
                 <button class="km271-button" type="submit">Schaltzeiten aus der Heizung laden</button>
+                <button type="button" class="km271-button" data-km271-schedule-cancel>Abbrechen</button>
                 <p>Das vollständige Einlesen kann bis zu zwei Minuten dauern. Erneutes Laden ersetzt den Entwurf.</p>
             </form>
             <?php if (is_array($base)): ?>
@@ -87,6 +88,9 @@ $fields = function (string $action) use ($esc): void { ?>
                     <?php else: ?><p>Schreiben ist auf dem Raspberry gesperrt.</p><?php endif; ?>
                 </div>
             <?php endif; ?>
+            <?php if (is_array($base) || is_array($plan)): ?>
+                <button type="button" class="km271-button" data-km271-schedule-cancel>Abbrechen</button>
+            <?php endif; ?>
             <p data-km271-schedule-progress role="status" hidden>Auftrag läuft. Bitte warten und die Seite nicht erneut absenden.</p>
         <?php endif; ?>
     </div>
@@ -94,6 +98,23 @@ $fields = function (string $action) use ($esc): void { ?>
 <script>
 (() => {
     const panel = document.getElementById(<?= json_encode('km271-schedule-' . $this->id) ?>);
+    const storageKey = 'coh.km271.schedule.open:' + panel.id;
+    try {
+        panel.open = localStorage.getItem(storageKey) === '1';
+    } catch {
+        // Keep the native disclosure usable when storage is unavailable.
+    }
+    panel.addEventListener('toggle', () => {
+        try {
+            localStorage.setItem(storageKey, panel.open ? '1' : '0');
+        } catch {
+            // The current page still reflects the user's choice.
+        }
+    });
+    panel.querySelectorAll('[data-km271-schedule-cancel]').forEach(button => button.addEventListener('click', () => {
+        panel.open = false;
+        panel.querySelector('summary').focus();
+    }));
     const editor = panel.querySelector('[data-km271-schedule-editor]');
     const sync = row => {
         const enabled = row.querySelector('[data-interval-enabled]').checked;

@@ -7,6 +7,8 @@ use Contao\CoreBundle\Controller\ContentElement\AbstractContentElementController
 use Contao\CoreBundle\DependencyInjection\Attribute\AsContentElement;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Contao\CoreBundle\Exception\ResponseException;
 use Contao\BackendTemplate;
 use Contao\StringUtil;
 use Contao\System;
@@ -64,6 +66,10 @@ class CohAktuellChart extends AbstractContentElementController
         $template->modbusState = [];
         if ($model->coh_modbus_write) {
             $response = $this->modbusWriteDialog->prepare($template, (int) $model->id, $selectedSensors, $request);
+            if ($response instanceof JsonResponse) {
+                // Die JSON-Antwort muss die ganze Seite ersetzen, nicht als Fragment darin landen.
+                throw new ResponseException($response);
+            }
             if ($response !== null) return $response;
         }
         if (!empty($selectedSensors)) {
