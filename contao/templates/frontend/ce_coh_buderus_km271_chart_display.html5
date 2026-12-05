@@ -81,7 +81,7 @@ $renderCards = static function (array $items, array $settings = []) use ($escape
 };
 
 $Sensorwerte = [
-//    "Außentemperatur" => ["Titel" => "Außentemperatur", "Tooltip" => ""],
+    "Außentemperatur" => ["Titel" => "Außentemperatur", "Tooltip" => ""],
     "Außentemperatur_gedämpft" => ["Titel" => "Außentemperatur gedämpft", "Tooltip" => ""],
     "Sommergrenze" => ["Titel" => "Sommergrenze", "Tooltip" => ""],
     "HK2_Sommerbetrieb" => ["Titel" => "HK2 Sommer-/Winterbetrieb", "Tooltip" => ""],
@@ -105,7 +105,7 @@ $Sensorwerte = [
 //    "HK1_Fernbedienung" => ["Titel" => "HK1_Fernbedienung", "Tooltip" => ""],
 //    "HK1_Vorlauf_Solltemperatur" => ["Titel" => "HK1 Vorlauf Solltemperatur", "Tooltip" => ""],
 //    "HK1_Vorlauf_Isttemperatur" => ["Titel" => "HK1 Vorlauf Isttemperatur", "Tooltip" => ""],
-    "HK2_Vorlauf_Solltemperatur" => ["Titel" => "HK2 Vorlauf Solltemperatur", "Tooltip" => ""],
+//    "HK2_Vorlauf_Solltemperatur" => ["Titel" => "HK2 Vorlauf Solltemperatur", "Tooltip" => ""],
     "HK2_Vorlauf_Isttemperatur" => ["Titel" => "HK2 Vorlauf Isttemperatur", "Tooltip" => ""],
     "HK2_Pumpenleistung" => ["Titel" => "HK2_Pumpenleistung", "Tooltip" => ""],
 //    "HK1_Raum_Solltemperatur" => ["Titel" => "HK1_Raum_Solltemperatur", "Tooltip" => ""],
