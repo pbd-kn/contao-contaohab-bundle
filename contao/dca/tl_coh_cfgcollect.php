@@ -130,6 +130,7 @@ $GLOBALS['TL_DCA']['tl_coh_cfgcollect'] = array(
             'sql'       => "varchar(255) NOT NULL default ''",
         ),
         'cfgValue' => array (
+            'save_callback' => [[tl_coh_cfgcollect::class, 'validateHeatingInterval']],
             'label'     => &$GLOBALS['TL_LANG']['tl_coh_cfgcollect']['cfgValue'],
             'exclude'   => true,
             'inputType' => 'text',
@@ -144,4 +145,15 @@ $GLOBALS['TL_DCA']['tl_coh_cfgcollect'] = array(
 
 class tl_coh_cfgcollect
 {
+    public function validateHeatingInterval($value, DataContainer $dc)
+    {
+        $key = Input::post('cfgID') ?? $dc->activeRecord->cfgID ?? '';
+        if ($key === 'pollTimeHeizung' && false === filter_var($value, FILTER_VALIDATE_INT, [
+            'options' => ['min_range' => 1, 'max_range' => 1440],
+        ])) {
+            throw new \Exception($GLOBALS['TL_LANG']['tl_coh_cfgcollect']['cfgValue'][1]);
+        }
+
+        return $value;
+    }
 }

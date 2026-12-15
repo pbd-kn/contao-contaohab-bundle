@@ -390,6 +390,13 @@
         <details class="coh-toggle">
             <summary>🖥️ Raspberry Systemdaten</summary>
             <div class="coh-toggle-body">
+                <?php
+                $snapshot = coh_v($d, 'Raspberry_All', []);
+                if (is_string($snapshot)) {
+                    $snapshot = json_decode($snapshot, true);
+                }
+                $this->insert('coh_raspberry_config', ['config' => $snapshot['system']['collectorConfig'] ?? []]);
+                ?>
                 <div class="coh-row <?= $heizstabServerOk ? 'is-green' : 'is-red' ?>">
                     <div class="coh-icon">🎯</div>
                     <div class="coh-label">Raspberry Check HeizstabServer</div>

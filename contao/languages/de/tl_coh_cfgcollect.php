@@ -2,6 +2,9 @@
 
 declare(strict_types=1);
 
+$GLOBALS['TL_LANG']['tl_coh_cfgcollect']['sensorID'] = ['Konfigurations-ID', 'Für die JSON-Heizung pollTimeHeizung verwenden.'];
+$GLOBALS['TL_LANG']['tl_coh_cfgcollect']['cfgValue'] = ['Wert', 'pollTimeHeizung in ganzen Minuten (1–1440).'];
+
 $GLOBALS['TL_LANG']['tl_coh_cfgcollect']['beschreibung'] = ['Beschreibung', 'Freie Beschreibung des Parameters; die Steuerung verwendet cfgID.'];
 
 $GLOBALS['TL_LANG']['tl_coh_cfgcollect']['pullRaspberryConfig'] = [
