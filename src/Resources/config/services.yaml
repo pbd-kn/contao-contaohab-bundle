@@ -26,6 +26,11 @@ services:
     PbdKn\ContaoContaohabBundle\Controller\ImportCohSensorController:
         tags: ['controller.service_arguments']
 
+    PbdKn\ContaoContaohabBundle\Controller\ContentElement\CohAktuellKi:
+        arguments:
+          $apiKey: '%env(default::OPENAI_API_KEY)%'
+          $openAiModel: '%env(default::OPENAI_MODEL)%'
+
 # eventlistener
     PbdKn\ContaoContaohabBundle\EventListener\BackendStyleListener:
         tags:

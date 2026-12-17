@@ -1,0 +1,75 @@
+<?php $escape = static fn (string $text): string => htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>
+<form method="post">
+  <input type="hidden" name="REQUEST_TOKEN" value="<?= $escape($this->requestToken) ?>">
+  <input type="hidden" name="coh_ki_element" value="<?= $escape($this->elementId) ?>">
+  <label for="coh-ki-question-<?= $escape($this->elementId) ?>">Frage zu meinen Sensoren</label>
+  <textarea id="coh-ki-question-<?= $escape($this->elementId) ?>" name="coh_ki_question" rows="3" maxlength="<?= (int) $this->maxQuestionLength ?>" required><?= $escape($this->question) ?></textarea>
+  <button type="submit">Frage senden</button>
+</form>
+
+<?php if ($this->error !== null): ?>
+  <p role="alert">
+    <?= $escape($this->error) ?>
+    <?php if ($this->showBillingLink): ?>
+      <a href="https://platform.openai.com/settings/organization/billing/overview" target="_blank" rel="noopener noreferrer">OpenAI-Abrechnung öffnen</a>
+    <?php endif; ?>
+  </p>
+<?php endif; ?>
+
+<?php if ($this->result !== null): ?>
+  <?php if ($this->result['sql'] !== []): ?>
+    <h3>SQL-Vorschlag</h3>
+    <?php foreach ($this->result['sql'] as $sql): ?>
+      <pre style="white-space:pre-wrap;overflow-wrap:anywhere"><code><?= $escape($sql) ?></code></pre>
+    <?php endforeach; ?>
+  <?php endif; ?>
+  <h3>Antwort der KI</h3>
+  <p><?= nl2br($escape($this->result['antwort'])) ?></p>
+<?php endif; ?>
+<?php if ($this->localTest && $this->ticket && !empty($this->result['sql'])): ?>
+  <?php if ($this->results !== null): ?>
+    <h3>Ergebnis vom Raspberry</h3>
+    <?php foreach ($this->results as $index => $result): ?>
+      <h4>Abfrage <?= $index + 1 ?></h4>
+      <?php if (!$result['rows']): ?>
+        <p>Keine Messwerte gefunden.</p>
+      <?php else: ?>
+        <div style="overflow:auto;max-height:24rem">
+          <table>
+            <thead><tr>
+              <?php foreach (array_keys($result['rows'][0]) as $name): ?>
+                <th scope="col"><?= $escape((string) $name) ?></th>
+              <?php endforeach; ?>
+            </tr></thead>
+            <tbody>
+              <?php foreach ($result['rows'] as $row): ?>
+                <tr>
+                  <?php foreach ($row as $value): ?>
+                    <td><?= $value === null ? 'unbekannt' : $escape((string) $value) ?></td>
+                  <?php endforeach; ?>
+                </tr>
+              <?php endforeach; ?>
+            </tbody>
+          </table>
+        </div>
+      <?php endif; ?>
+    <?php endforeach; ?>
+  <?php endif; ?>
+  <?php if ($this->summary !== null): ?>
+    <h3>Auswertung der Messwerte</h3>
+    <p><?= nl2br($escape($this->summary)) ?></p>
+  <?php else: ?>
+    <form method="post">
+      <input type="hidden" name="REQUEST_TOKEN" value="<?= $escape($this->requestToken) ?>">
+      <input type="hidden" name="coh_ki_element" value="<?= $escape($this->elementId) ?>">
+      <input type="hidden" name="coh_ki_question" value="<?= $escape($this->question) ?>">
+      <input type="hidden" name="coh_ticket" value="<?= $escape($this->ticket) ?>">
+      <?php if ($this->results === null): ?>
+        <button name="coh_action" value="execute">SQL auf Raspberry ausführen</button>
+      <?php else: ?>
+        <p>Zur Auswertung werden Frage, SQL und die angezeigten Ergebnisse an OpenAI gesendet.</p>
+        <button name="coh_action" value="summary">Ergebnis von KI auswerten lassen</button>
+      <?php endif; ?>
+    </form>
+  <?php endif; ?>
+<?php endif; ?>

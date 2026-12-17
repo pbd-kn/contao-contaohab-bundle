@@ -18,6 +18,9 @@ use PbdKn\ContaoContaohabBundle\Controller\ContentElement\CohBuderusKm271Chart;
 use Contao\Controller;
 use Contao\System;
 
+$GLOBALS['TL_DCA']['tl_content']['palettes']['ce_coh_aktuell_ki'] =
+    '{type_legend},type,headline;{protected_legend:hide},protected;{expert_legend:hide},cssID;{invisible_legend:hide},invisible,start,stop';
+
 /**
  * Content elements Coh EKD Bilder
  */
