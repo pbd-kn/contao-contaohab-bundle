@@ -74,6 +74,10 @@ $renderCards = static function (array $items, array $settings = []) use ($escape
         echo '</div>';
         // Sensorwert und Zeitpunkt ausgeben.
         echo '<div class="km271-card-value">' . $formatValue($item, (string) $key) . '</div>';
+        if ($key === 'Brennerlaufzeit_Stunden') {
+            $minutes = $item['todayMinutes'] ?? null;
+            echo '<div>Heute ' . ($minutes === null ? '–' : sprintf('%d h %02d min', intdiv($minutes, 60), $minutes % 60)) . '</div>';
+        }
         if (!empty($item['Datum'])) {
             $datum = new \DateTimeImmutable($item['Datum']);
             echo '<time datetime="' . $escape($datum->format('c')) . '">';

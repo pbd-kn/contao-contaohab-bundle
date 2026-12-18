@@ -254,12 +254,48 @@ final class CohBuderusKm271Chart extends AbstractContentElementController
         return 'coh.km271.write_dialog.' . $model->id;
     }
 
+    private function burnerMinutesToday(string $sourceSensorId): ?int
+    {
+        $now = new \DateTimeImmutable();
+        $start = $now->setTime(0, 0)->getTimestamp();
+        if ($start === $now->getTimestamp()) {
+            return null;
+        }
+
+        try {
+            $ids = $this->connection->fetchFirstColumn(
+                "SELECT s.sensorID FROM tl_coh_sensors s
+                 JOIN tl_coh_sensors panel ON panel.sensorSource = s.sensorSource
+                 WHERE panel.sensorID = ? AND s.sensorLokalId = 'Brennerlaufzeit_Stunden'
+                   AND s.sensorActive = '1' AND s.isHistory = '1' AND s.outputMode = 'counter'",
+                [$sourceSensorId]
+            );
+            if (count($ids) !== 1) {
+                return null;
+            }
+
+            // The final day point already contains the cumulative hours since midnight.
+            $rows = $this->sensorApi->fetchRange($ids, $start, $now->getTimestamp(), 100, 'day');
+            $last = end($rows);
+            if (($last['historyAggregation'] ?? '') === 'counter' && is_numeric($last['sensorValue'] ?? null)) {
+                return (int) round((float) $last['sensorValue'] * 60);
+            }
+        } catch (\Throwable) {
+            // Keep the live panel available if history is unavailable.
+        }
+
+        return null;
+    }
+
     private function findKm271Values(array $rows): array
     {
         foreach ($rows as $row) {
             $value = $row['sensorValue'] ?? null;
             if (is_array($value) && is_array($value['KM271'] ?? null)) {
                 $values = $value['KM271'];
+                if (is_array($values['Brennerlaufzeit_Stunden'] ?? null)) {
+                    $values['Brennerlaufzeit_Stunden']['todayMinutes'] = $this->burnerMinutesToday((string) $row['sensorID']);
+                }
                 if (isset($values['HK1_Sommergrenze'])) {
                     $values['Sommergrenze'] ??= $values['HK1_Sommergrenze'];
                     unset($values['HK1_Sommergrenze']);
