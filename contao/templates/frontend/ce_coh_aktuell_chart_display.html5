@@ -40,7 +40,7 @@
         function coh_num($value, $default = 0.0): float
         {
             if (!is_scalar($value) || $value === '') { return (float) $default; }
-            return (float) str_replace(',', '', (string) $value);
+            return (float) str_replace(',', '.', (string) $value);
         }
     }
     
