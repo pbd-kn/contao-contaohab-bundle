@@ -36,6 +36,7 @@ assert.equal(legend([null, null, 53.6, 44], 'year'), 'Brenner · Erfasste Summe:
 assert.equal(legend([null, null]), 'Brenner · Summe: –');
 assert.equal(legend([]), 'Brenner · Summe: –');
 assert.equal(legend([null, 0]), 'Brenner · Erfasste Summe: 0 h (unvollständig)');
+assert.equal(legend([14000, 306.28]), 'Brenner · Summe: 14306,28 h');
 assert.equal(legend([1, 2.5]), 'Brenner · Summe: 3,5 h');
 assert.equal(legend([0, 1, 2, 3], 'day'), 'Brenner · Summe: 3 h');
 assert.equal(legend([null, 0, 2, 3], 'day'), 'Brenner · Erfasste Summe: 3 h (unvollständig)');

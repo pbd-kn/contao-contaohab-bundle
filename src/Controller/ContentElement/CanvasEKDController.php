@@ -105,7 +105,7 @@ class CanvasEKDController extends AbstractContentElementController
             $valueWh = (float) ($todayWork[$field] ?? 0);
             $todayWorkValues[] = [
                 'title' => $title,
-                'value' => number_format($valueWh / 1000, 2, ',', '.') . ' kWh',
+                'value' => number_format($valueWh / 1000, 2, ',', '') . ' kWh',
             ];
         }
 
@@ -120,7 +120,7 @@ class CanvasEKDController extends AbstractContentElementController
         $selfSufficiency = max(0, min(100, (float) $selfSufficiency));
         array_unshift($todayWorkValues, [
             'title' => 'Autarkiegrad',
-            'value' => number_format($selfSufficiency, 1, ',', '.') . ' %',
+            'value' => number_format($selfSufficiency, 1, ',', '') . ' %',
             'featured' => true,
         ]);
 
