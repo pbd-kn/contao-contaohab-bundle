@@ -16,7 +16,7 @@ services:
 
     PbdKn\ContaoContaohabBundle\:
         resource: '../../../src/'
-        exclude: '../../{DependencyInjection,Resources,public,Tests,Service/Sensors/RaspberryExecScripts,Service/Sensors/AmpereStorageProModbus.php}'
+        exclude: '../../{DependencyInjection,Resources,public,Tests,Service/SensorConversation.php,Service/Sensors/RaspberryExecScripts,Service/Sensors/AmpereStorageProModbus.php}'
 
     PbdKn\ContaoContaohabBundle\Controller\:
         resource: '../../Controller/'
@@ -30,6 +30,7 @@ services:
         arguments:
           $apiKey: '%env(default::OPENAI_API_KEY)%'
           $openAiModel: '%env(default::OPENAI_MODEL)%'
+          $tokens: '@security.token_storage'
 
 # eventlistener
     PbdKn\ContaoContaohabBundle\EventListener\BackendStyleListener:

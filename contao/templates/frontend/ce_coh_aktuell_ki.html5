@@ -1,11 +1,114 @@
-<?php $escape = static fn (string $text): string => htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>
-<form method="post">
-  <input type="hidden" name="REQUEST_TOKEN" value="<?= $escape($this->requestToken) ?>">
-  <input type="hidden" name="coh_ki_element" value="<?= $escape($this->elementId) ?>">
-  <label for="coh-ki-question-<?= $escape($this->elementId) ?>">Frage zu meinen Sensoren</label>
-  <textarea id="coh-ki-question-<?= $escape($this->elementId) ?>" name="coh_ki_question" rows="3" maxlength="<?= (int) $this->maxQuestionLength ?>" required><?= $escape($this->question) ?></textarea>
-  <button type="submit">Frage senden</button>
-</form>
+<?php
+$escape = static fn (string $text): string => htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+$label = static function (string $name): string {
+    $name = preg_replace('/^q_/', '', $name);
+    return match (strtolower($name)) {
+        'date', 'datum' => 'Datum',
+        'value', 'sensorvalue', 'wert' => 'Messwert',
+        'unit', 'einheit' => 'Einheit',
+        'total' => 'Summe',
+        default => ucfirst(str_replace('_', ' ', $name)),
+    };
+};
+$format = static function (mixed $value): string {
+    if ($value === null) return 'unbekannt';
+    $text = (string) $value;
+    if (preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', $text, $date)) {
+        return $date[3].'.'.$date[2].'.'.$date[1];
+    }
+    if (preg_match('/^-?\d+\.\d+$/D', $text)) {
+        return str_replace('.', ',', rtrim(rtrim($text, '0'), '.'));
+    }
+    return $text;
+};
+$renderTables = static function (array $results) use ($escape, $label, $format): void { ?>
+    <?php foreach ($results as $result): ?>
+      <h4><?= $escape($result['sensor']) ?></h4>
+      <?php if (!$result['rows']): ?>
+        <p>Keine Messwerte gefunden.</p>
+      <?php else: ?>
+        <div class="coh-ki-scroll">
+          <table>
+            <thead><tr>
+              <?php foreach (array_keys($result['rows'][0]) as $name): ?>
+                <th scope="col"><?= $escape($label((string) $name)) ?></th>
+              <?php endforeach; ?>
+            </tr></thead>
+            <tbody>
+              <?php foreach ($result['rows'] as $row): ?>
+                <tr<?= preg_match('/^(Summe|Gesamt|Total)\b/i', (string) reset($row)) ? ' class="coh-ki-total"' : '' ?>>
+                  <?php foreach ($row as $value): ?>
+                    <td><?= $escape($format($value)) ?></td>
+                  <?php endforeach; ?>
+                </tr>
+              <?php endforeach; ?>
+            </tbody>
+          </table>
+        </div>
+      <?php endif; ?>
+    <?php endforeach; ?>
+<?php };
+$anchor = 'coh-ki-current-'.(int) $this->elementId;
+$formAction = isset($this->chatPath) ? ' action="'.$escape($this->chatPath).'#'.$anchor.'"' : '';
+?>
+<style>
+.coh-ki{max-width:56rem;margin:1.5rem auto;padding:clamp(1rem,3vw,2rem);background:white;border:1px solid #d5e3ef;border-radius:12px;color:#183852;overflow-wrap:anywhere}
+.coh-ki form{display:grid;gap:.75rem;grid-template-columns:minmax(0,1fr)}
+.coh-ki label,.coh-ki summary{font-weight:600}
+.coh-ki textarea{box-sizing:border-box;width:100%;padding:.75rem;border:1px solid #9db6ce;border-radius:6px;resize:vertical;font:inherit}
+.coh-ki button{justify-self:start;border:0;border-radius:6px;padding:.6rem 1rem;background:#165ba2;color:white;cursor:pointer;font:inherit}
+.coh-ki button:hover{background:#10457e}
+.coh-ki h3{margin:1.25rem 0 .6rem;font-size:1.2rem;color:inherit}
+.coh-ki p{margin:.5rem 0;line-height:1.55}
+.coh-ki details{margin:1rem 0;padding:.75rem 1rem;border-radius:8px;background:#f3f7fb}
+.coh-ki summary{cursor:pointer;color:#194e82}
+.coh-ki pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:18rem;overflow:auto}
+.coh-ki-answer{margin-top:1rem;padding:1rem 1.25rem;border-left:4px solid #168172;background:#edf9f6}
+.coh-ki-answer h3{margin:0;color:#116357}
+.coh-ki-scroll{overflow:auto;max-height:24rem;margin-bottom:1rem}
+.coh-ki table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.coh-ki th,.coh-ki td{padding:.55rem .85rem;text-align:left;border-bottom:1px solid #dce7f1;white-space:nowrap}
+.coh-ki th{position:sticky;top:0;background:#eaf2fa}
+.coh-ki .coh-ki-total{font-weight:bold;background:#edf9f6}
+.coh-ki [role=alert]{color:#a12727}
+.coh-ki-head{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}
+.coh-ki-head button{background:#edf4fb;color:#164b82;border:1px solid #c8dcec}
+.coh-ki-head button:hover{background:#dbeafa}
+.coh-ki-turn{padding:1rem 0;border-bottom:1px solid #dce7f1;scroll-margin-top:5rem}
+.coh-ki-turn .coh-ki-user{margin:0 0 .85rem auto;width:fit-content;max-width:85%;background:#165ba2;color:white;border-radius:1rem 1rem .2rem 1rem;padding:.7rem 1rem}
+.coh-ki-turn .coh-ki-reply{background:#f3f7fb;padding:.8rem 1rem;border-radius:.2rem 1rem 1rem 1rem;width:fit-content}
+.coh-ki-compose{padding-top:1rem}
+.coh-ki small{font-size:.875rem;line-height:1.45;color:#455f76}
+</style>
+<div class="coh-ki">
+<div class="coh-ki-head">
+  <strong>Gespräch über meine Sensoren</strong>
+  <?php if ($this->result !== null): ?>
+    <form method="post"<?= $formAction ?>>
+      <input type="hidden" name="REQUEST_TOKEN" value="<?= $escape($this->requestToken) ?>">
+      <input type="hidden" name="coh_ki_element" value="<?= $escape($this->elementId) ?>">
+      <button name="coh_action" value="reset">Neues Gespräch</button>
+    </form>
+  <?php endif; ?>
+</div>
+<?php foreach ($this->history ?? [] as $turn): ?>
+  <section class="coh-ki-turn">
+    <p class="coh-ki-user"><?= nl2br($escape($turn['question'])) ?></p>
+    <?php if ($turn['summary'] !== null || $turn['results'] === null): ?>
+      <p class="coh-ki-reply"><?php if ($turn['results'] === null && $turn['proposal']['series']): ?><strong>Vorschau ohne Abruf</strong><br><?php endif; ?><?= nl2br($escape($turn['summary'] ?? $turn['proposal']['antwort'])) ?></p>
+    <?php endif; ?>
+    <?php if ($turn['results'] !== null): ?>
+      <details<?= $turn['summary'] === null ? ' open' : '' ?>>
+        <summary>Messwerte zu dieser Frage</summary>
+        <?php $renderTables($turn['results']); ?>
+      </details>
+    <?php endif; ?>
+  </section>
+<?php endforeach; ?>
+<div class="coh-ki-turn" id="<?= $anchor ?>">
+<?php if ($this->result !== null): ?>
+  <p class="coh-ki-user"><?= nl2br($escape($this->question)) ?></p>
+<?php endif; ?>
 
 <?php if ($this->error !== null): ?>
   <p role="alert">
@@ -16,60 +119,62 @@
   </p>
 <?php endif; ?>
 
-<?php if ($this->result !== null): ?>
-  <?php if ($this->result['sql'] !== []): ?>
-    <h3>SQL-Vorschlag</h3>
-    <?php foreach ($this->result['sql'] as $sql): ?>
-      <pre style="white-space:pre-wrap;overflow-wrap:anywhere"><code><?= $escape($sql) ?></code></pre>
-    <?php endforeach; ?>
-  <?php endif; ?>
-  <h3>Antwort der KI</h3>
+<?php if ($this->summary !== null): ?>
+  <section class="coh-ki-answer">
+    <h3>KI-Auswertung</h3>
+    <p><?= nl2br($escape($this->summary)) ?></p>
+  </section>
+<?php elseif ($this->result !== null && $this->results === null): ?>
+  <h3><?= $this->result['plan'] ? 'Geplante Abfrage' : 'Antwort der KI' ?></h3>
   <p><?= nl2br($escape($this->result['antwort'])) ?></p>
 <?php endif; ?>
-<?php if ($this->localTest && $this->ticket && !empty($this->result['sql'])): ?>
-  <?php if ($this->results !== null): ?>
-    <h3>Ergebnis vom Raspberry</h3>
-    <?php foreach ($this->results as $index => $result): ?>
-      <h4>Abfrage <?= $index + 1 ?></h4>
-      <?php if (!$result['rows']): ?>
-        <p>Keine Messwerte gefunden.</p>
-      <?php else: ?>
-        <div style="overflow:auto;max-height:24rem">
-          <table>
-            <thead><tr>
-              <?php foreach (array_keys($result['rows'][0]) as $name): ?>
-                <th scope="col"><?= $escape((string) $name) ?></th>
-              <?php endforeach; ?>
-            </tr></thead>
-            <tbody>
-              <?php foreach ($result['rows'] as $row): ?>
-                <tr>
-                  <?php foreach ($row as $value): ?>
-                    <td><?= $value === null ? 'unbekannt' : $escape((string) $value) ?></td>
-                  <?php endforeach; ?>
-                </tr>
-              <?php endforeach; ?>
-            </tbody>
-          </table>
-        </div>
-      <?php endif; ?>
+<?php if (!empty($this->result['plan'])): ?>
+  <details>
+    <summary><?= $this->results === null ? 'Zeiträume und Berechnung prüfen' : 'Abfrage und Berechnung ansehen' ?></summary>
+    <?php if ($this->results !== null): ?>
+      <p><?= nl2br($escape($this->result['antwort'])) ?></p>
+    <?php endif; ?>
+    <?php foreach ($this->result['plan'] as $series): ?>
+      <strong><?= $escape($series['title'].' ('.$series['id'].')') ?></strong>
+      <p><?= match ($series['operations'][0]) {
+        'delta' => 'Zählerdifferenz ab dem letzten Stand bis einschließlich Beginn. Bei Rücksetzung zählt der neue Stand. Ohne Basis bleibt der Wert unbekannt.',
+        'latest' => 'Letzter verfügbarer Messwert beim Abruf.',
+        'asof' => 'Letzter bekannter Messwert bis einschließlich des angegebenen Zeitpunkts.',
+        default => 'Auswertung der gespeicherten Messwerte. Die Endzeit gehört zum nächsten Zeitraum.',
+      } ?></p>
+      <pre><?= $escape(implode("\n", array_column($series['windows'], 'label'))) ?></pre>
     <?php endforeach; ?>
+  </details>
+<?php endif; ?>
+<?php if ($this->localTest && !empty($this->result['plan'])): ?>
+  <?php if ($this->results !== null): ?>
+    <h3>Auswertung der Raspberry-Messwerte</h3>
+    <?php $renderTables($this->results); ?>
   <?php endif; ?>
-  <?php if ($this->summary !== null): ?>
-    <h3>Auswertung der Messwerte</h3>
-    <p><?= nl2br($escape($this->summary)) ?></p>
-  <?php else: ?>
-    <form method="post">
+  <?php if (!$this->ticket && $this->summary === null): ?>
+    <small>Die Freigabe ist abgelaufen. Stelle die Frage erneut, um die Daten neu abzurufen.</small>
+  <?php elseif ($this->summary === null): ?>
+    <form method="post"<?= $formAction ?>>
       <input type="hidden" name="REQUEST_TOKEN" value="<?= $escape($this->requestToken) ?>">
       <input type="hidden" name="coh_ki_element" value="<?= $escape($this->elementId) ?>">
       <input type="hidden" name="coh_ki_question" value="<?= $escape($this->question) ?>">
       <input type="hidden" name="coh_ticket" value="<?= $escape($this->ticket) ?>">
       <?php if ($this->results === null): ?>
-        <button name="coh_action" value="execute">SQL auf Raspberry ausführen</button>
+        <button name="coh_action" value="execute">Abfrage auf dem Raspberry ausführen</button>
       <?php else: ?>
-        <p>Zur Auswertung werden Frage, SQL und die angezeigten Ergebnisse an OpenAI gesendet.</p>
+        <p>Zur Auswertung werden Frage, Bezugszeit und angezeigte Ergebnisse mit Sensornamen und Einheiten an OpenAI gesendet.</p>
         <button name="coh_action" value="summary">Ergebnis von KI auswerten lassen</button>
       <?php endif; ?>
     </form>
   <?php endif; ?>
 <?php endif; ?>
+</div>
+<form method="post" class="coh-ki-compose"<?= $formAction ?>>
+  <input type="hidden" name="REQUEST_TOKEN" value="<?= $escape($this->requestToken) ?>">
+  <input type="hidden" name="coh_ki_element" value="<?= $escape($this->elementId) ?>">
+  <label for="coh-ki-question-<?= $escape($this->elementId) ?>"><?= $this->result ? 'Folgefrage oder neue Frage' : 'Frage zu meinen Sensoren' ?></label>
+  <textarea id="coh-ki-question-<?= $escape($this->elementId) ?>" name="coh_ki_question" rows="3" maxlength="<?= (int) $this->maxQuestionLength ?>" required><?= $escape($this->draft ?? '') ?></textarea>
+  <small>Für die Antwort werden Frage, Sensorkatalog und Gesprächskontext an OpenAI gesendet. Der Verlauf umfasst bis zu zehn Gesprächsrunden und verfällt nach 30 Minuten Inaktivität.</small>
+  <button type="submit" name="coh_action" value="ask">Frage senden</button>
+</form>
+</div>
