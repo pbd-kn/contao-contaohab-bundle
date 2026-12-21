@@ -8,7 +8,7 @@ namespace Contao\CoreBundle\Controller\ContentElement {
 }
 
 namespace Contao {
-    final class ContentModel { public int $id = 1; }
+    final class ContentModel extends \stdClass { public int $id = 1; }
     final class System
     {
         public static function getContainer(): self { return new self(); }
@@ -44,8 +44,10 @@ namespace {
     $db->executeStatement('CREATE TABLE tl_coh_sensors (sensorID TEXT, sensorTitle TEXT, sensorEinheit TEXT, sensorValueType TEXT, outputMode TEXT, isHistory TEXT, sensorComment TEXT, sensorActive TEXT)');
     $db->executeStatement("INSERT INTO tl_coh_sensors VALUES ('meter1','Entnahme A','','float','counter','1','','1'),('meter2','Bezug B','','float','counter','1','','1')");
     $inputs = [];
-    $http = new MockHttpClient(static function ($method, $url, $options) use (&$inputs) {
+    $requests = [];
+    $http = new MockHttpClient(static function ($method, $url, $options) use (&$inputs, &$requests) {
         $body = json_decode($options['body'], true);
+        $requests[] = [$body['model'], $body['max_output_tokens'], (int) $options['max_duration'], $body['service_tier']];
         $input = json_decode($body['input'], true);
         $inputs[] = $input;
         $output = 'Ergebnis <script>';
@@ -94,6 +96,19 @@ namespace {
         };
         $model = new ContentModel();
         $model->id = $id;
+        if ($id === 3) {
+            $model->coh_ki_model = 'model-three';
+            $model->coh_ki_service_tier = 'flex';
+            $model->coh_ki_timeout = '42';
+            $model->coh_ki_plan_tokens = '1234';
+            $model->coh_ki_summary_tokens = '456';
+            $model->coh_ki_retries = '0';
+            $model->coh_ki_question_length = '40';
+            $model->coh_ki_turns = '2';
+            $model->coh_ki_context_length = '4';
+            $model->coh_ki_idle_minutes = '7';
+            $model->coh_ki_approval_minutes = '3';
+        }
         $response = (new ReflectionMethod($controller, 'getResponse'))->invoke($controller, $view, $model, $request);
         $view->html = $response->getContent();
 
@@ -137,5 +152,19 @@ namespace {
     $saved['until'] = time() - 1;
     $session->set('coh_ki_1', $saved);
     $check($run('get')->result === null && !$session->has('coh_ki_1'), 'Ablauf');
+    $check($run('ask', str_repeat('A', 41), id: 3)->error !== null, 'Individuelle Fragelänge');
+    $custom = $run('ask', 'Zähler', id: 3);
+    $check(str_contains($custom->html, 'maxlength="40"') && $custom->chatTurns === 2 && $custom->idleMinutes === 7, 'Frontend-Einstellungen');
+    $check(end($requests) === ['model-three', 1234, 42, 'flex'], 'Modell, Plan, Zeitlimit und Tarif');
+    $saved = $session->get('coh_ki_3');
+    $check(abs($saved['until'] - time() - 420) < 3 && abs($saved['turns'][0]['expires'] - time() - 180) < 3, 'Individuelle Fristen');
+    $run('execute', 'Zähler', $custom->ticket, id: 3);
+    $run('summary', 'Zähler', $custom->ticket, id: 3);
+    $check(end($requests) === ['model-three', 456, 42, 'flex'], 'Auswertungslimit und Tarif');
+    $run('ask', 'Und gestern?', id: 3);
+    $check(end($inputs)['verlauf'][0]['antwort'] === 'Erge', 'Kontext gekürzt');
+    $check(count($run('ask', 'Und heute?', id: 3)->history) === 1, 'Verlaufsgrenze');
+    $run('ask', 'Zähler');
+    $check(end($requests) === ['mock', 8000, 120, 'auto'], 'Keine Übernahme zwischen Inhaltselementen');
     echo "OK: $checks Dialogprüfungen.\n";
 }

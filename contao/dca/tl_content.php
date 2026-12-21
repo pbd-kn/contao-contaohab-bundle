@@ -15,11 +15,45 @@ declare(strict_types=1);
 use PbdKn\ContaoContaohabBundle\Controller\ContentElement\CohHistoryChart;
 use PbdKn\ContaoContaohabBundle\Controller\ContentElement\CohAktuellChart;
 use PbdKn\ContaoContaohabBundle\Controller\ContentElement\CohBuderusKm271Chart;
+use PbdKn\ContaoContaohabBundle\Service\SensorChatSettings;
 use Contao\Controller;
 use Contao\System;
 
 $GLOBALS['TL_DCA']['tl_content']['palettes']['ce_coh_aktuell_ki'] =
-    '{type_legend},type,headline;{protected_legend:hide},protected;{expert_legend:hide},cssID;{invisible_legend:hide},invisible,start,stop';
+    '{type_legend},type,headline;'.
+    '{coh_ki_model_legend},coh_ki_model,coh_ki_service_tier,coh_ki_timeout,coh_ki_plan_tokens,coh_ki_summary_tokens,coh_ki_retries;'.
+    '{coh_ki_chat_legend},coh_ki_question_length,coh_ki_turns,coh_ki_context_length,coh_ki_idle_minutes,coh_ki_approval_minutes;'.
+    '{protected_legend:hide},protected;{expert_legend:hide},cssID;{invisible_legend:hide},invisible,start,stop';
+
+$GLOBALS['TL_DCA']['tl_content']['fields']['coh_ki_model'] = [
+    'label' => &$GLOBALS['TL_LANG']['tl_content']['coh_ki_model'],
+    'exclude' => true,
+    'inputType' => 'text',
+    'eval' => ['maxlength' => 128, 'tl_class' => 'w50'],
+    'sql' => "varchar(128) NOT NULL default ''",
+];
+
+$GLOBALS['TL_DCA']['tl_content']['fields']['coh_ki_service_tier'] = [
+    'label' => &$GLOBALS['TL_LANG']['tl_content']['coh_ki_service_tier'],
+    'exclude' => true,
+    'inputType' => 'select',
+    'options' => SensorChatSettings::SERVICE_TIERS,
+    'reference' => &$GLOBALS['TL_LANG']['tl_content']['coh_ki_service_tiers'],
+    'default' => 'auto',
+    'eval' => ['tl_class' => 'w50'],
+    'sql' => "varchar(16) NOT NULL default 'auto'",
+];
+
+foreach (SensorChatSettings::LIMITS as $field => [$default, $min, $max]) {
+    $GLOBALS['TL_DCA']['tl_content']['fields'][$field] = [
+        'label' => &$GLOBALS['TL_LANG']['tl_content'][$field],
+        'exclude' => true,
+        'inputType' => 'text',
+        'default' => $default,
+        'eval' => ['mandatory' => true, 'rgxp' => 'natural', 'minval' => $min, 'maxval' => $max, 'tl_class' => 'w50'],
+        'sql' => "smallint(5) unsigned NOT NULL default '$default'",
+    ];
+}
 
 /**
  * Content elements Coh EKD Bilder

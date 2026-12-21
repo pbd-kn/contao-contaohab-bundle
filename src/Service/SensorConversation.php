@@ -9,24 +9,30 @@ use Symfony\Component\HttpFoundation\Session\SessionInterface;
 /** A single element's transcript. Only the newest turn can carry a live approval. */
 final class SensorConversation
 {
-    private const MAX_TURNS = 10;
-    private const IDLE_SECONDS = 1800;
-
     private array $turns = [];
+    private readonly array $settings;
 
     public function __construct(
         private readonly SessionInterface $session,
         private readonly string $key,
         private readonly string $owner,
+        ?array $settings = null,
     ) {
+        $this->settings = $settings ?? SensorChatSettings::read(null, null);
         $saved = $session->get($key);
         if ($saved === null) return;
 
-        if (($saved['owner'] ?? null) !== $owner || ($saved['until'] ?? 0) <= time()) {
+        if (($saved['owner'] ?? null) !== $owner || ($saved['until'] ?? 0) <= time()
+            || ($saved['activity'] ?? $saved['until'] - 1800) + 60 * $this->settings['coh_ki_idle_minutes'] <= time()) {
             $this->reset();
             return;
         }
-        $this->turns = $saved['turns'];
+        $this->turns = array_slice($saved['turns'], -$this->settings['coh_ki_turns']);
+        $last = array_key_last($this->turns);
+        if ($last !== null && isset($this->turns[$last]['created'])) {
+            $this->turns[$last]['expires'] = min($this->turns[$last]['expires'],
+                $this->turns[$last]['created'] + 60 * $this->settings['coh_ki_approval_minutes']);
+        }
     }
 
     public function reset(): void
@@ -52,7 +58,7 @@ final class SensorConversation
             unset($this->turns[$index]['ticket'], $this->turns[$index]['expires'], $this->turns[$index]['proposal']['plan']);
         }
         $this->turns[] = $turn;
-        $this->turns = array_slice($this->turns, -self::MAX_TURNS);
+        $this->turns = array_slice($this->turns, -$this->settings['coh_ki_turns']);
         $this->save();
     }
 
@@ -66,7 +72,8 @@ final class SensorConversation
     {
         $this->session->set($this->key, [
             'owner' => $this->owner,
-            'until' => time() + self::IDLE_SECONDS,
+            'activity' => time(),
+            'until' => time() + 60 * $this->settings['coh_ki_idle_minutes'],
             'turns' => $this->turns,
         ]);
     }
@@ -82,7 +89,7 @@ final class SensorConversation
                 'messplan' => $turn['proposal']['series'],
                 'auswahl' => $turn['proposal']['choices'] ?? [],
                 'status' => !$turn['proposal']['series'] ? 'Rückfrage' : ($turn['results'] === null ? 'Vorschau' : 'abgerufen'),
-                'antwort' => mb_substr($turn['summary'] ?? $turn['proposal']['antwort'], 0, 1500),
+                'antwort' => mb_substr($turn['summary'] ?? $turn['proposal']['antwort'], 0, $this->settings['coh_ki_context_length']),
             ];
         }
 

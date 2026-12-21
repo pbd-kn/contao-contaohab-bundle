@@ -52,6 +52,7 @@ final class SensorHistoryPlan
         $period = $object(['start' => $string, 'end' => $string]);
         $series = $object([
             'sensorID' => $string,
+            'jsonPath' => $string,
             'operations' => ['type' => 'array', 'items' => $string + ['enum' => array_keys(self::OPERATIONS)]],
             'periods' => ['type' => 'array', 'items' => $period],
             'group' => $string + ['enum' => ['none', 'hour', 'day', 'week', 'month', 'year']],
@@ -87,8 +88,15 @@ final class SensorHistoryPlan
             if (!$sensor || $id === '' || trim($id) !== $id || str_contains($id, ',') || !$ops || array_diff($ops, array_keys(self::OPERATIONS))) {
                 throw new InvalidArgumentException('Sensor oder Berechnung fehlt im aktiven Katalog.');
             }
-            if (strtolower((string) $sensor['sensorValueType']) === 'json' || strtolower((string) $sensor['sensorEinheit']) === 'json') {
-                throw new InvalidArgumentException('Bitte einen Einzelsensor anstelle eines JSON-Sammelwerts wählen.');
+            $path = $spec['jsonPath'] ?? '';
+            $json = isset($sensor['jsonPaths']) || strtolower((string) $sensor['sensorValueType']) === 'json'
+                || strtolower((string) $sensor['sensorEinheit']) === 'json';
+            if (($json || $path !== '') && (!in_array($path, $sensor['jsonPaths'] ?? [], true) || in_array('delta', $ops, true))) {
+                throw new InvalidArgumentException('Für JSON nur einen angebotenen Feldpfad ohne Zählerdifferenz verwenden.');
+            }
+            if ($json) {
+                $sensor['sensorTitle'] .= ' · '.$path;
+                $sensor['sensorEinheit'] = '';
             }
             $mode = $sensor['outputMode'] ?: 'absolute';
             $point = in_array('asof', $ops, true);
@@ -157,14 +165,14 @@ final class SensorHistoryPlan
             $total = $spec['total'] && count($windows) > 1;
             if ($total && ++$size > 500) throw new InvalidArgumentException('Maximal 500 Ergebniszeilen einschließlich Summen.');
             foreach ($plan as $existing) {
-                if ($existing['id'] === $id && array_intersect($ops, $existing['operations'])) {
+                if ($existing['id'] === $id && $existing['jsonPath'] === $path && array_intersect($ops, $existing['operations'])) {
                     throw new InvalidArgumentException('Alle Zeiträume derselben Berechnung in einer Messreihe zusammenfassen.');
                 }
             }
             $plan[] = [
                 'id' => $id, 'title' => $sensor['sensorTitle'], 'mode' => $mode, 'type' => $sensor['sensorValueType'],
                 'unit' => trim((string) $sensor['sensorEinheit']), 'operations' => array_values($ops),
-                'windows' => $windows, 'total' => $total,
+                'windows' => $windows, 'total' => $total, 'jsonPath' => $path,
             ];
         }
 

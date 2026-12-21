@@ -28,6 +28,7 @@ final class SensorHistoryEvaluation
     public static function run(array $plan, RaspberrySensorApiClient $api): array
     {
         $budget = 64;
+        $latest = [];
         $results = [];
         foreach ($plan as $series) {
             $id = $series['id'];
@@ -44,7 +45,8 @@ final class SensorHistoryEvaluation
                 if ($single || $from !== $end) {
                     $previous = null;
                     if ($ops === ['latest']) {
-                        $previous = $api->fetchLatest([$id])[$id] ?? null;
+                        if (!array_key_exists($id, $latest)) $latest[$id] = $api->fetchLatest([$id])[$id] ?? null;
+                        $previous = $latest[$id];
                     } elseif ($single || $counter) {
                         $data = $api->executeSensorQueries([self::lookup($id, $from)])[0]['rows'] ?? null;
                         if (!is_array($data)) throw new SensorAiResponseException('Unvollständige Antwort für den Ausgangswert.');
@@ -126,13 +128,20 @@ final class SensorHistoryEvaluation
             }
             $value = $point['sensorValue'];
             $current = trim((string) ($point['sensorEinheit'] ?? ''));
+            if (($series['jsonPath'] ?? '') !== '') {
+                [$value, $current] = SensorJsonFields::read($value, $series['jsonPath']);
+                if ($value === null) return null;
+            } elseif (strtolower((string) ($point['sensorValueType'] ?? '')) === 'json'
+                || SensorJsonFields::decode($value) !== null) {
+                throw new SensorAiResponseException('Bitte ein einzelnes JSON-Feld wählen.');
+            }
             if ($current === '' || $current === '-') $current = $series['unit'];
             if ($current === '-') $current = '';
             if ($unit !== null && $unit !== $current) {
                 throw new SensorAiResponseException('Einheit im Zeitraum gewechselt. Bitte getrennte Zeiträume wählen.');
             }
             $unit = $current;
-            if (!is_scalar($value) || strtolower($unit) === 'json' || strtolower((string) ($point['sensorValueType'] ?? '')) === 'json' || strlen((string) $value) > 300) {
+            if (!is_scalar($value) || strtolower($unit) === 'json' || strlen((string) $value) > 300) {
                 throw new SensorAiResponseException('Für strukturierte oder fehlende Werte wird ein einzelner Messwert benötigt.');
             }
             if ($numeric && (!is_numeric($value) || !is_finite((float) $value) || ($counter && (float) $value < 0))) {
@@ -144,6 +153,7 @@ final class SensorHistoryEvaluation
         if ($baseline !== null) $prev = $read($baseline);
         foreach ($points as $point) {
             $value = $read($point);
+            if ($value === null) continue;
             $lastTime = date('d.m.Y H:i:s P', (int) $point['tstamp']);
             if (++$count === 1) {
                 $first = $value;

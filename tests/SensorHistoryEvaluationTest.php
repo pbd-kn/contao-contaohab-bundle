@@ -77,10 +77,13 @@ $http = new MockHttpClient(static function ($method, $url, $options) use (&$data
         return new MockResponse(json_encode(['ok' => true, 'results' => [['rows' => array_slice($rows, 0, 2)]]]));
     }
     parse_str(parse_url($url, PHP_URL_QUERY), $q);
-    $rows = $data[$q['sensorIDs']];
     if (isset($q['latest'])) {
-        $rows = [end($rows)];
+        $rows = [];
+        foreach (explode(',', $q['sensorIDs']) as $id) {
+            if (!empty($data[$id])) $rows[] = end($data[$id]);
+        }
     } else {
+        $rows = $data[$q['sensorIDs']];
         $check($q['maxPoints'] === '0', 'Keine Chartmittelwerte');
         $rows = array_slice(array_values(array_filter($rows, static fn ($r) => $r['tstamp'] >= $q['from'] && $r['tstamp'] < $q['to'])), 0, 20000);
     }
@@ -189,4 +192,32 @@ $reject(fn () => $run($temp), 'Fremder Sensor');
 $data['new.temp'] = [];
 for ($i = 0; $i < 20001; ++$i) $data['new.temp'][] = $point('new.temp', $day + $i, $i, '°C');
 $check(array_column($run($spec('new.temp', ['count', 'max'])), 'q_wert') === [20001, 20000.0], 'Seitengrenze');
+$data['new.state'] = [
+    $point('new.state', $day, '{"cells":[{"value":0,"unit":"V"}]}', 'json'),
+    $point('new.state', $day + 1, '{}', 'json'),
+    $point('new.state', $day + 2, '{"cells":[{"value":4,"unit":"V"}],"secret":"private","status":"hidden"}', 'json'),
+];
+$discover = new ReflectionMethod($ctrl, 'catalog');
+$fields = $discover->invoke($ctrl, true);
+$paths = array_column($fields, null, 'sensorID')['new.state']['jsonPaths'];
+$check(in_array('cells.0.value', $paths, true) && !in_array('secret', $paths, true)
+    && !str_contains(json_encode($fields), 'hidden'), 'Nur erlaubte Feldnamen im Katalog');
+$jsonSpec = $spec('new.state', ['min', 'max', 'avg', 'count']) + ['jsonPath' => 'cells.0.value'];
+$plan = Plan::build([$jsonSpec], $fields, $now);
+$check($plan === Plan::build([$jsonSpec], $discover->invoke($ctrl, false, $plan), $now), 'Freigegebener JSON-Pfad');
+$rows = Evaluation::run($plan, $api)[0]['rows'];
+$check(array_column($rows, 'q_wert') === [0.0, 4.0, 2.0, 2] && $rows[0]['q_einheit'] === 'V', 'JSON-History ohne fehlende Felder');
+$reject(fn () => Plan::build([array_replace($jsonSpec, ['jsonPath' => 'cells.2.value'])], $fields, $now), 'Unbekannter Pfad');
+$jsonSpec['operations'] = ['latest'];
+$jsonSpec['periods'] = [];
+$plan = Plan::build([$jsonSpec], $fields, $now);
+$check(Evaluation::run($plan, $api)[0]['rows'][0]['q_wert'] === 4, 'Aktueller JSON-Wert');
+$pair = Plan::build([$jsonSpec, array_replace($jsonSpec, ['jsonPath' => 'status'])], $fields, $now);
+$requests = $http->getRequestsCount();
+$result = Evaluation::run($pair, $api);
+$check($result[1]['rows'][0]['q_wert'] === 'hidden' && $http->getRequestsCount() === $requests + 1, 'Zwei Felder aus demselben Snapshot');
+$at = array_replace($jsonSpec, ['operations' => ['asof'], 'periods' => [['start' => '2026-12-17 00:00:02', 'end' => '']]]);
+$check(Evaluation::run(Plan::build([$at], $fields, $now), $api)[0]['rows'][0]['q_wert'] === 4, 'JSON-Text aus Zeitpunktabfrage');
+$data['new.state'][] = $point('new.state', $day + 3, '{}', 'json');
+$check(Evaluation::run($plan, $api)[0]['rows'][0]['q_wert'] === null, 'Fehlender JSON-Wert bleibt unbekannt');
 echo "OK: $checks Prüfungen, ".count($cases)." simulierte Fragen.\n";
