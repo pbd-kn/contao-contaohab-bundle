@@ -146,7 +146,7 @@ $formAction = isset($this->chatPath) ? ' action="'.$escape($this->chatPath).'#'.
     <?php endforeach; ?>
   </details>
 <?php endif; ?>
-<?php if ($this->localTest && !empty($this->result['plan'])): ?>
+<?php if ($this->executionEnabled && !empty($this->result['plan'])): ?>
   <?php if ($this->results !== null): ?>
     <h3>Auswertung der Raspberry-Messwerte</h3>
     <?php $renderTables($this->results); ?>
@@ -174,7 +174,7 @@ $formAction = isset($this->chatPath) ? ' action="'.$escape($this->chatPath).'#'.
   <input type="hidden" name="coh_ki_element" value="<?= $escape($this->elementId) ?>">
   <label for="coh-ki-question-<?= $escape($this->elementId) ?>"><?= $this->result ? 'Folgefrage oder neue Frage' : 'Frage zu meinen Sensoren' ?></label>
   <textarea id="coh-ki-question-<?= $escape($this->elementId) ?>" name="coh_ki_question" rows="3" maxlength="<?= (int) $this->maxQuestionLength ?>" required><?= $escape($this->draft ?? '') ?></textarea>
-  <?php if ($this->localTest): ?>
+  <?php if ($this->executionEnabled): ?>
     <label><input type="checkbox" name="coh_json" value="1"> JSON-Felder einbeziehen</label>
     <small>Für diese Frage liest Contao aktuelle Raspberry-Werte vor der Vorschau und sendet die erkannten Feldnamen an OpenAI.</small>
   <?php endif; ?>

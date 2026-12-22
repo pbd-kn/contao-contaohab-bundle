@@ -2,7 +2,11 @@
 
 Die Vorschau zeigt die tatsächlichen Sensor-IDs, Operationen und Zeiträume. Die KI wählt diese aus dem Katalog aktiver Sensoren beim Senden der Frage. Sie liefert keine ausführbaren SQL-Anweisungen. Eine Antwort ohne Messplan ist eine Rückfrage und erhält keine Ausführungsfreigabe. Bei ungültigen Plänen sind bis zu zwei Korrekturanfragen an das Modell möglich.
 
-Das Contao-Element bindet den Plan standardmäßig für 15 Minuten an Frage, Sitzung und Element. Vor dem bestätigten Abruf baut es den Plan mit derselben Bezugszeit aus dem aktuellen Katalog erneut auf. Ein geänderter Plan benötigt eine neue Anfrage. Die Beschränkung auf lokale Ausführung bleibt erhalten.
+Nur angemeldete Contao-Frontend-Mitglieder sehen den Chat und können Fragen stellen. Eine reine Backend-Anmeldung reicht nicht aus. Bereits die Vorschau kann OpenAI-Kosten verursachen.
+
+Für Messwertabruf, JSON-Feldsuche und KI-Auswertung in der jeweiligen Contao-Installation in `.env.local` die Zeile `COH_KI_EXECUTION_ENABLED=true` ergänzen und den Contao-Cache leeren. Ohne Eintrag oder mit `false` bleiben nur Fragen und Vorschau verfügbar. Das gilt auch lokal.
+
+Das Contao-Element bindet den Plan standardmäßig für 15 Minuten an Frage, Sitzung und Element. Vor dem bestätigten Abruf baut es den Plan mit derselben Bezugszeit aus dem aktuellen Katalog erneut auf. Ein geänderter Plan benötigt eine neue Anfrage.
 
 ## Konfiguration im Inhaltselement
 
@@ -32,7 +36,7 @@ Beim Update die zehn neuen Felder `coh_ki_*` über die Contao-Datenbankaktualisi
 
 ### JSON-Felder abfragen
 
-Im lokalen Chat für jede gewünschte Frage **JSON-Felder einbeziehen** aktivieren. Dann liest Contao bereits beim Senden die aktuellen Werte aktiver Sensoren außer Zählern. OpenAI erhält für die Planung nur die erkannten Feldpfade zusätzlich zum üblichen Katalog. Auch Feldnamen können sensible Angaben enthalten. Ohne Häkchen bleibt die Vorschau ohne Raspberry-Abruf.
+Bei freigeschalteter Ausführung im Chat für jede gewünschte Frage **JSON-Felder einbeziehen** aktivieren. Dann liest Contao bereits beim Senden die aktuellen Werte aktiver Sensoren außer Zählern. OpenAI erhält für die Planung nur die erkannten Feldpfade zusätzlich zum üblichen Katalog. Auch Feldnamen können sensible Angaben enthalten. Ohne Häkchen bleibt die Vorschau ohne Raspberry-Abruf.
 
 Beispielfragen sind „Wie hoch ist der Ladezustand battery.soc?“ und „Wie hoch waren gestern Minimum, Maximum und Mittelwert von cells.0.value?“. Der Index 0 bezeichnet das erste Array-Element. Den Pfad in der Vorschau prüfen und die Abfrage bestätigen. Mehrere aktuelle Felder desselben Sensors stammen aus demselben Abruf.
 

@@ -1,4 +1,7 @@
 # config/services.yaml
+parameters:
+    env(COH_KI_EXECUTION_ENABLED): 'false'
+
 services:
     _defaults:
         autowire: true          # Automatically injects dependencies in your services.
@@ -31,6 +34,7 @@ services:
           $apiKey: '%env(default::OPENAI_API_KEY)%'
           $openAiModel: '%env(default::OPENAI_MODEL)%'
           $tokens: '@security.token_storage'
+          $executionEnabled: '%env(bool:COH_KI_EXECUTION_ENABLED)%'
 
 # eventlistener
     PbdKn\ContaoContaohabBundle\EventListener\BackendStyleListener:

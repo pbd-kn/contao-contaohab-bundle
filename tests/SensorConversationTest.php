@@ -32,6 +32,9 @@ namespace {
     use Symfony\Component\HttpFoundation\Response;
     use Symfony\Component\HttpFoundation\Session\Session;
     use Symfony\Component\HttpFoundation\Session\Storage\MockArraySessionStorage;
+    use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorage;
+    use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
+    use Symfony\Component\Security\Core\User\InMemoryUser;
 
     require $argv[1] ?? __DIR__.'/../vendor/autoload.php';
     date_default_timezone_set('Europe/Berlin');
@@ -78,10 +81,14 @@ namespace {
         ]]]));
     });
     $api = new RaspberrySensorApiClient($pi, ['raspberryApiBaseUrl' => 'https://test.invalid', 'raspberryApiToken' => 'test']);
-    $controller = new CohAktuellKi($api, $db, $http, new RequestStack(), 'test', 'mock');
+    class_alias(InMemoryUser::class, Contao\FrontendUser::class);
+    $tokens = new TokenStorage();
+    $member = new InMemoryUser('test-member', null, ['ROLE_MEMBER']);
+    $login = new UsernamePasswordToken($member, 'contao_frontend', $member->getRoles());
+    $controller = new CohAktuellKi($api, $db, $http, new RequestStack(), 'test', 'mock', $tokens, true);
     $session = new Session(new MockArraySessionStorage());
-    $run = static function ($action, $question = '', $ticket = '', $csrf = 'fixture', $id = 1) use ($controller, $session) {
-        $request = Request::create('http://localhost/ki-test?x=1&y=2', $action === 'get' ? 'GET' : 'POST', [
+    $run = static function ($action, $question = '', $ticket = '', $csrf = 'fixture', $id = 1) use (&$controller, $session) {
+        $request = Request::create('https://host.example/ki-test?x=1&y=2', $action === 'get' ? 'GET' : 'POST', [
             'coh_action' => $action, 'coh_ki_question' => $question, 'coh_ticket' => $ticket,
             'REQUEST_TOKEN' => $csrf, 'coh_ki_element' => (string) $id,
         ]);
@@ -114,6 +121,10 @@ namespace {
 
         return $view;
     };
+    $check($run('get')->html === '' && $run('ask', 'Zähler')->html === '' && !$inputs, 'Gast gesperrt');
+    $tokens->setToken(new UsernamePasswordToken($member, 'backend', ['ROLE_ADMIN']));
+    $check($run('ask', 'Zähler')->html === '' && !$inputs, 'Keine Mitgliedsrolle');
+    $tokens->setToken($login);
     $a = $run('ask', 'Was habe ich gestern verbraucht?');
     $check(!$a->ticket && str_contains($a->html, 'Entnahme A') && !$inputs, 'Lokale Klärung');
     $b = $run('ask', 'Beides');
@@ -137,14 +148,15 @@ namespace {
     $check($run('reset')->result === null && $run('execute', $e->question, $e->ticket)->error !== null, 'Reset entwertet Freigabe');
     $run('ask', 'Zähler');
     $check(end($inputs)['verlauf'] === [], 'Leerer Kontext nach Reset');
-    $chat = new SensorConversation($session, 'coh_ki_1', 'guest');
+    $owner = get_class($member).'|'.$member->getUserIdentifier();
+    $chat = new SensorConversation($session, 'coh_ki_1', $owner);
     $turn = $chat->current();
     for ($i = 1; $i <= 12; ++$i) {
         $turn['question'] = 'Frage '.$i;
         $chat->append($turn);
     }
     $check(count($chat->context()) === 10 && $chat->history()[0]['question'] === 'Frage 3', 'Rollierendes Fenster');
-    $check((new SensorConversation(new Session(new MockArraySessionStorage()), 'coh_ki_1', 'guest'))->current() === null, 'Getrennte Sitzungen');
+    $check((new SensorConversation(new Session(new MockArraySessionStorage()), 'coh_ki_1', $owner))->current() === null, 'Getrennte Sitzungen');
     $check((new SensorConversation($session, 'coh_ki_1', 'member'))->current() === null, 'Benutzerwechsel');
     $run('ask', 'Neuer Verlauf');
     $saved = $session->get('coh_ki_1');
@@ -166,5 +178,14 @@ namespace {
     $check(count($run('ask', 'Und heute?', id: 3)->history) === 1, 'Verlaufsgrenze');
     $run('ask', 'Zähler');
     $check(end($requests) === ['mock', 8000, 120, 'auto'], 'Keine Übernahme zwischen Inhaltselementen');
+    $ticket = $run('get')->ticket;
+    $before = $pi->getRequestsCount();
+    $tokens->setToken(null);
+    $check($ticket && $run('execute', 'Zähler', $ticket)->html === '', 'Ausloggen sperrt gültiges Ticket');
+    $tokens->setToken($login);
+    $controller = new CohAktuellKi($api, $db, $http, new RequestStack(), 'test', 'mock', $tokens);
+    $check($run('execute', 'Zähler', $ticket)->error !== null && $pi->getRequestsCount() === $before, 'Schalter sperrt bestehendes Ticket');
+    $preview = $run('ask', 'Zähler');
+    $check($preview->result['plan'] && !$preview->ticket && !str_contains($preview->html, 'coh_json'), 'Standardmäßig nur Vorschau');
     echo "OK: $checks Dialogprüfungen.\n";
 }

@@ -130,7 +130,7 @@ $view = new class extends stdClass {
 $view->error = $view->summary = null;
 $view->requestToken = $view->ticket = 'test';
 $view->elementId = '1';
-$view->localTest = true;
+$view->executionEnabled = true;
 $view->maxQuestionLength = 2000;
 foreach ($cases as $question => [, $expected]) {
     $requests = $http->getRequestsCount();

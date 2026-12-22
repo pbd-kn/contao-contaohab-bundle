@@ -8,6 +8,7 @@ use Contao\BackendTemplate;
 use Contao\ContentModel;
 use Contao\CoreBundle\Controller\ContentElement\AbstractContentElementController;
 use Contao\CoreBundle\DependencyInjection\Attribute\AsContentElement;
+use Contao\FrontendUser;
 use Contao\System;
 use PbdKn\ContaoContaohabBundle\Exception\SensorAiResponseException;
 use PbdKn\ContaoContaohabBundle\Service\RaspberrySensorApiClient;
@@ -31,7 +32,7 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /**
  * Steuert den Sensorchat. Eine Frage führt zunächst zu einer Rückfrage oder einer Vorschau.
- * Nur im lokalen Test lassen sich Messplan und anschließende KI-Zusammenfassung einzeln anfordern.
+ * Nur angemeldete Mitglieder können Fragen stellen und freigegebene Messpläne bestätigen.
  */
 #[AsContentElement(self::TYPE, category: 'COH', template: 'ce_coh_aktuell_ki')]
 class CohAktuellKi extends AbstractContentElementController
@@ -50,6 +51,7 @@ class CohAktuellKi extends AbstractContentElementController
         private readonly ?string $apiKey,
         private readonly ?string $openAiModel,
         private readonly ?TokenStorageInterface $tokens = null,
+        private readonly bool $executionEnabled = false,
     ) {}
 
     /**
@@ -64,6 +66,12 @@ class CohAktuellKi extends AbstractContentElementController
             $wildcard->wildcard = '### COH SENSORFRAGE MIT KI ###';
 
             return new Response($wildcard->parse());
+        }
+
+        $token = $this->tokens?->getToken();
+        $user = $token?->getUser();
+        if (!$user instanceof FrontendUser || !in_array('ROLE_MEMBER', $token->getRoleNames(), true)) {
+            return new Response('', 200, ['Cache-Control' => 'private, no-store']);
         }
 
         $container = System::getContainer();
@@ -84,14 +92,9 @@ class CohAktuellKi extends AbstractContentElementController
         $template->results = null;
         $template->summary = null;
         $template->ticket = '';
-        // Die lokalen Testfunktionen setzen sowohl eine Loopback-Adresse als auch einen lokalen Hostnamen voraus.
-        $local = in_array($request->server->get('REMOTE_ADDR'), ['127.0.0.1', '::1'], true)
-            && in_array($request->getHost(), ['w5neu.local', 'localhost', '127.0.0.1', '[::1]'], true);
-        $template->localTest = $local;
+        $template->executionEnabled = $this->executionEnabled;
         $template->showBillingLink = false;
-        $user = $this->tokens?->getToken()?->getUser();
-        $owner = is_object($user) ? get_class($user).'|'.$user->getUserIdentifier() : 'guest';
-        // Jedes Inhaltselement führt in der Sitzung einen eigenen Verlauf für den jeweiligen Nutzer oder Gast.
+        $owner = get_class($user).'|'.$user->getUserIdentifier();
         $chat = new SensorConversation($request->getSession(), 'coh_ki_'.$model->id, $owner, $settings);
         $draft = '';
         $action = $request->request->get('coh_action', 'ask');
@@ -120,10 +123,10 @@ class CohAktuellKi extends AbstractContentElementController
                         if ($action === 'ask') {
                             $now = new \DateTimeImmutable();
                             // Die optionale Feldsuche liest aktuelle JSON-Werte. Die eigentliche Auswertung erfolgt erst nach Bestätigung.
-                            $includeJson = $local && $request->request->get('coh_json') === '1';
+                            $includeJson = $this->executionEnabled && $request->request->get('coh_json') === '1';
                             $proposal = $this->askOpenAi($question, $now, $chat->context(), $settings, $includeJson);
                             $chat->append([
-                                'ticket' => $local && $proposal['plan'] ? bin2hex(random_bytes(16)) : '',
+                                'ticket' => $this->executionEnabled && $proposal['plan'] ? bin2hex(random_bytes(16)) : '',
                                 'question' => $question, 'proposal' => $proposal, 'expires' => time() + 60 * $settings['coh_ki_approval_minutes'], 'created' => time(),
                                 'reference' => $now->format('c'), 'results' => null, 'summary' => null,
                             ]);
@@ -131,7 +134,7 @@ class CohAktuellKi extends AbstractContentElementController
                         } else {
                             // Das Ticket gilt nur für die aktuelle Frage und verfällt nach der eingestellten Freigabedauer.
                             $state = $chat->current();
-                            if (!$local || empty($state['ticket']) || $state['expires'] <= time()
+                            if (!$this->executionEnabled || empty($state['ticket']) || $state['expires'] <= time()
                                 || $state['question'] !== $question || $state['ticket'] !== $request->request->get('coh_ticket')) {
                                 $template->error = 'Vorschlag abgelaufen. Bitte die Frage erneut senden.';
                             } elseif ($action === 'execute' && $state['results'] === null) {
@@ -187,7 +190,7 @@ class CohAktuellKi extends AbstractContentElementController
             $template->result = $current['proposal'];
             $template->results = $current['results'];
             $template->summary = $current['summary'];
-            $template->ticket = $local && $current['expires'] > time() ? $current['ticket'] : '';
+            $template->ticket = $this->executionEnabled && $current['expires'] > time() ? $current['ticket'] : '';
         }
 
         $response = $template->getResponse();
