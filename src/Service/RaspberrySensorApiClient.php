@@ -13,6 +13,42 @@ final class RaspberrySensorApiClient
         private readonly array $settings,
     ) {}
 
+    public function executeSensorQueries(array $queries): array
+    {
+        $base = trim((string) ($this->settings['raspberryApiWanBaseUrl'] ?? ''))
+            ?: trim((string) ($this->settings['raspberryApiBaseUrl'] ?? ''));
+        $token = trim((string) ($this->settings['raspberryApiToken'] ?? ''));
+        if (!str_starts_with($base, 'https://') || $token === '') {
+            throw new \RuntimeException('HTTPS-Adresse oder Raspberry-Token fehlt.');
+        }
+
+        try {
+            $response = $this->httpClient->request('POST', rtrim($base, '/').'/api/coh/sqlquery.php', [
+                'headers' => ['X-COH-TOKEN' => $token],
+                'json' => ['sql' => $queries],
+                'max_redirects' => 0,
+                'timeout' => 32,
+                'max_duration' => 35,
+            ]);
+            $status = $response->getStatusCode();
+            $data = $response->toArray(false);
+        } catch (\Exception) {
+            throw new \RuntimeException('Keine gültige HTTPS-Antwort vom Raspberry.');
+        }
+        if ($status !== 200 || ($data['ok'] ?? false) !== true || !is_array($data['results'] ?? null)
+            || count($data['results']) !== count($queries)) {
+            throw new \RuntimeException(match ($data['error'] ?? '') {
+                'result_limit' => 'Ergebnis zu groß. Bitte Zeitraum einschränken oder Werte zusammenfassen.',
+                'restricted_sql' => 'SQL außerhalb des erlaubten Umfangs. Bitte Frage neu stellen.',
+                'timeout' => 'Abfrage dauerte länger als fünf Sekunden.',
+                'unauthorized' => 'Raspberry hat den API-Token abgelehnt.',
+                default => 'Raspberry konnte die Abfrage nicht ausführen (HTTP '.$status.').',
+            });
+        }
+
+        return $data['results'];
+    }
+
     public function fetchLatest(array $sensorIds): array
     {
         $wanted = array_fill_keys(array_map('strval', $sensorIds), true);
@@ -45,6 +81,40 @@ final class RaspberrySensorApiClient
             'to' => $to,
             'maxPoints' => $maxPoints,
         ]);
+    }
+
+    /** Read raw points, never a chart average. A full page may be truncated.
+     * Split by timestamp so equal timestamps always stay on the same page.
+     */
+    public function rawHistory(string $id, int $from, int $until, int &$budget): \Generator
+    {
+        if ($from < 0 || $until <= $from || $id === '' || str_contains($id, ',')) {
+            throw new \InvalidArgumentException('Ungültiger History-Bereich.');
+        }
+        while ($from < $until) {
+            if (--$budget < 0) {
+                throw new \RuntimeException('Zu viele Rohdaten. Bitte den Zeitraum oder die Sensorauswahl verkleinern.');
+            }
+            $to = min($until, $from + 366 * 86400);
+            $rows = $this->requestRows([$id => true], ['from' => $from, 'to' => $to, 'maxPoints' => 0]);
+            if (count($rows) >= 20000) {
+                $boundary = (int) end($rows)['tstamp'];
+                if ($boundary <= $from || $boundary >= $to) {
+                    throw new \RuntimeException('Die Messreihe kann nicht vollständig gelesen werden.');
+                }
+                $to = $boundary;
+            }
+            $last = $from;
+            foreach ($rows as $row) {
+                $timestamp = (int) $row['tstamp'];
+                if ($timestamp < $last || isset($row['historyAggregation'])) throw new \RuntimeException('Ungültige Rohdaten vom Raspberry.');
+                if ($timestamp >= $to) break;
+                yield $row;
+                $last = $timestamp;
+            }
+            unset($rows);
+            $from = $to;
+        }
     }
 
     private function requestRows(array $wanted, array $query): array
@@ -87,7 +157,10 @@ final class RaspberrySensorApiClient
         $result = [];
         foreach ($payload['rows'] as $row) {
             $id = (string)($row['sensorID'] ?? '');
-            if (!isset($wanted[$id])) continue;
+            if (!isset($wanted[$id])) {
+                if (($query['maxPoints'] ?? null) === 0) throw new \RuntimeException('Unerwartete Sensor-ID im Rohdatenabruf.');
+                continue;
+            }
             if (isset($query['chartUnit']) && ($row['outputMode'] ?? '') === 'counter' && ($row['historyAggregation'] ?? '') !== 'counter') {
                 throw new \RuntimeException('Bitte die Sensorwerte-API auf dem Raspberry aktualisieren: Zählerdifferenzen werden noch nicht unterstützt.');
             }

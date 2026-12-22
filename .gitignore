@@ -12,3 +12,6 @@
 /tmp/
 /tests/*
 !/tests/HistoryChartTemplateTest.cjs
+!/tests/SensorSqlProposalTest.php
+!/tests/SensorHistoryEvaluationTest.php
+!/tests/SensorConversationTest.php

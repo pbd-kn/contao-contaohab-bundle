@@ -98,7 +98,11 @@ $GLOBALS['TL_DCA'][$strTable] = array(
         )
     ),
     'palettes'    => array(
-        'default'      => '{first_legend},geraeteID,geraeteTitle,geraeteUrl,geraeteDescription'
+        '__selector__' => ['pollQuietTime'],
+        'default'      => '{first_legend},geraeteID,geraeteTitle,geraeteUrl,geraeteDescription;{poll_legend},pollInterval,pollQuietTime'
+    ),
+    'subpalettes' => array(
+        'pollQuietTime' => 'pollQuietFrom,pollQuietTo',
     ),
     'fields'      => array(
         'id'             => array(
@@ -160,6 +164,32 @@ $GLOBALS['TL_DCA'][$strTable] = array(
                            ],
             'sql'       => "varchar(2048) NOT NULL default ''"
         ),
+        'pollInterval' => [
+            'label' => &$GLOBALS['TL_LANG'][$strTable]['pollInterval'],
+            'inputType' => 'text',
+            'eval' => ['rgxp' => 'natural', 'maxlength' => 9, 'tl_class' => 'w50'],
+            'sql' => "int(10) unsigned NOT NULL default '0'",
+        ],
+        'pollQuietTime' => [
+            'label' => &$GLOBALS['TL_LANG'][$strTable]['pollQuietTime'],
+            'inputType' => 'checkbox',
+            'eval' => ['submitOnChange' => true, 'tl_class' => 'w50 m12'],
+            'sql' => "char(1) NOT NULL default ''",
+        ],
+        'pollQuietFrom' => [
+            'label' => &$GLOBALS['TL_LANG'][$strTable]['pollQuietFrom'],
+            'inputType' => 'text',
+            'eval' => ['mandatory' => true, 'maxlength' => 5, 'tl_class' => 'clr w50'],
+            'save_callback' => [[tl_coh_geraete::class, 'validatePollTime']],
+            'sql' => "varchar(5) NOT NULL default ''",
+        ],
+        'pollQuietTo' => [
+            'label' => &$GLOBALS['TL_LANG'][$strTable]['pollQuietTo'],
+            'inputType' => 'text',
+            'eval' => ['mandatory' => true, 'maxlength' => 5, 'tl_class' => 'w50'],
+            'save_callback' => [[tl_coh_geraete::class, 'validatePollTime']],
+            'sql' => "varchar(5) NOT NULL default ''",
+        ],
     )
 );
 
@@ -167,6 +197,15 @@ $GLOBALS['TL_DCA'][$strTable] = array(
 
 class tl_coh_geraete
 {
+    public function validatePollTime(string $value): string
+    {
+        if (!preg_match('/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/D', $value)) {
+            throw new \InvalidArgumentException($GLOBALS['TL_LANG']['tl_coh_geraete']['invalidPollTime']);
+        }
+
+        return $value;
+    }
+
 public function validateHostOrIp(string $value): string
 {
     $value = trim($value);

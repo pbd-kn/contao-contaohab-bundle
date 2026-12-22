@@ -20,6 +20,7 @@
 
 ## Arbeiten und Prüfen
 
+- Für Contao-Cache-Befehle in W5neu immer PHP mit `-d memory_limit=1024M` aufrufen. Beispiel im Verzeichnis `../../websites/W5neu` für PowerShell: `C:/wampneu/bin/php/php8.3.36/php.exe -d memory_limit=1024M vendor/bin/contao-console cache:clear --env=prod`. Für `dev` gilt dasselbe Speicherlimit. Die globale PHP-Konfiguration bleibt unverändert.
 - Vor Änderungen `git status --short` prüfen und vorhandene Nutzeränderungen erhalten. `.editorconfig` und den Stil der betroffenen Datei beachten; keine pauschale Neuformatierung.
 - Zugangsdaten, Cookies und Tokens aus lokalen Dateien oder Altcode nicht in Antworten, Dokumentation, Testfixtures oder neue Commits übernehmen. `.env.local` bleibt lokal.
 - Geänderte PHP-Dateien mit `php -l <Datei>` prüfen. HTML5-Templates mit eingebettetem PHP bei Bedarf ebenfalls linten.
