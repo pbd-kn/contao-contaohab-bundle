@@ -1,7 +1,7 @@
 <?php
 $config = $this->config;
 $settings = [
-    'pollTime' => ['Abfrageintervall Collector', ' Min.'],
+    'pollTime' => ['Standardintervall für Geräte ohne eigenes Intervall', ' Min.'],
     'pollTimeHeizung' => ['Abfrageintervall JSON-Heizung', ' Min.'],
     'debug' => ['Debug-Modus Collector', ''],
     'zieltempheizungsteuerung' => ['Zieltemperatur Heizung', ' °C'],
@@ -18,3 +18,67 @@ foreach ($settings as $key => [$label, $unit]):
         <div class="coh-value"><?= htmlspecialchars($display, ENT_QUOTES, 'UTF-8') ?></div>
     </div>
 <?php endforeach; ?>
+<?php
+$report = $config['pollReport'] ?? null;
+if (is_array($report) && !empty($report['devices']) && is_array($report['devices'])):
+    $stamp = (int) ($report['at'] ?? 0);
+    $clock = static function ($time) use ($stamp): string {
+        $time = (int) $time;
+        if ($time < 1) return '–';
+        return date(date('Ymd', $time) === date('Ymd', $stamp) ? 'H:i:s' : 'd.m. H:i:s', $time);
+    };
+    $escape = static fn ($value) => htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    $devices = $report['devices'];
+?>
+<section class="coh-polls" aria-label="Geräteabfragen">
+    <style>
+        .coh-polls { margin: 1rem 0; min-width: 0; }
+        .coh-polls .poll-scroll { overflow-x: auto; }
+        .coh-polls table { width: 100%; border-collapse: collapse; font-size: .92em; font-variant-numeric: tabular-nums; }
+        .coh-polls th, .coh-polls td { padding: .5rem .65rem; white-space: nowrap; text-align: left; border-bottom: 1px solid #8885; }
+        .coh-polls thead { background: #80808016; }
+        .coh-polls .poll-warning { background: #f5ad2926; font-weight: 600; }
+    </style>
+    <strong>Geräteabfragen</strong> · Stand <?= date('d.m.Y H:i:s', $stamp) ?>
+        <div class="poll-scroll" tabindex="0" role="region" aria-label="Übersicht">
+            <table>
+                <thead><tr>
+                    <th>Gerät</th><th>Start</th><th>Abstand</th><th>Werte</th><th>Dauer</th><th>Status</th>
+                    <th>Intervall</th><th>Nächster Start (Plan)</th><th>Ruhezeit</th>
+                </tr></thead>
+                <tbody>
+                <?php foreach ($devices as $row):
+                    if (!is_array($row)) continue;
+                    $status = (string) ($row['status'] ?? 'Ausstehend');
+                    if (empty($row['next'])) $status = 'Ruhezeit ungültig';
+                    $seconds = (int) ($row['interval'] ?? 0);
+                    $gap = isset($row['gap']) ? (int) $row['gap'] : null;
+                    $difference = $gap === null ? 0 : $gap - $seconds;
+                    $deviation = $seconds > 0 && abs($difference) > max(5, $seconds / 10);
+                ?>
+                    <tr>
+                        <th scope="row"><?= $escape($row['id'] ?? '') ?></th>
+                        <td><?= $clock($row['start'] ?? 0) ?></td>
+                        <td class="<?= $deviation ? 'poll-warning' : '' ?>">
+                            <?= $gap === null ? '–' : $gap.' s' ?>
+                            <?php if ($deviation): ?><?= sprintf('(%+d s)', $difference) ?><?php endif; ?>
+                        </td>
+                        <td><?= isset($row['expected']) ? (int) ($row['received'] ?? 0).' / '.(int) $row['expected'] : '–' ?></td>
+                        <td><?= isset($row['durationMs']) ? number_format((int) $row['durationMs'] / 1000, 2, ',', '.').' s' : '–' ?></td>
+                        <td class="<?= $status === 'OK' ? '' : 'poll-warning' ?>"><?= $escape($status) ?></td>
+                        <td><?= !$seconds ? '–' : ($seconds % 60 ? $seconds.' s' : ($seconds / 60).' min') ?></td>
+                        <td><?= $clock($row['next'] ?? 0) ?></td>
+                        <td><?= $escape(!empty($row['quiet']) ? $row['quiet'] : '–') ?></td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    <small>Gelb markierte Abstände weichen um mehr als 10 % und mehr als 5 Sekunden vom Intervall ab. Auch Ruhezeiten können den Abstand verlängern. Werte = geliefert / erwartet.</small>
+</section>
+<?php else: ?>
+    <div class="coh-row">
+        <div class="coh-label">Geräteabfragen</div>
+        <div class="coh-value">Im letzten Raspberry-Datensatz ist noch kein Abfrageprotokoll enthalten.</div>
+    </div>
+<?php endif; ?>

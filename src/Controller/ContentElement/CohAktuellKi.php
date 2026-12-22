@@ -29,11 +29,19 @@ use Symfony\Contracts\HttpClient\Exception\TimeoutExceptionInterface;
 use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
+/**
+ * Steuert den Sensorchat. Eine Frage führt zunächst zu einer Rückfrage oder einer Vorschau.
+ * Nur im lokalen Test lassen sich Messplan und anschließende KI-Zusammenfassung einzeln anfordern.
+ */
 #[AsContentElement(self::TYPE, category: 'COH', template: 'ce_coh_aktuell_ki')]
 class CohAktuellKi extends AbstractContentElementController
 {
     public const TYPE = 'ce_coh_aktuell_ki';
 
+    /**
+     * Bindet die Contao-Datenbank für den Sensorkatalog, den Raspberry für Messwerte
+     * und den HTTP-Client für OpenAI ein. Der Anmeldestatus ordnet den Chat einem Nutzer zu.
+     */
     public function __construct(
         private readonly RaspberrySensorApiClient $raspberry,
         private readonly Connection $connection,
@@ -44,6 +52,10 @@ class CohAktuellKi extends AbstractContentElementController
         private readonly ?TokenStorageInterface $tokens = null,
     ) {}
 
+    /**
+     * Zeigt im Backend einen Platzhalter und verarbeitet im Frontend die jeweilige Chataktion.
+     * Nach der Verarbeitung erhält das Template den Verlauf und den aktuellen Gesprächsstand.
+     */
     protected function getResponse($template, ContentModel $model, Request $request): Response
     {
         $request = $this->requestStack->getMainRequest() ?? $request;
@@ -57,7 +69,7 @@ class CohAktuellKi extends AbstractContentElementController
         $container = System::getContainer();
         $csrf = $container->get('contao.csrf.token_manager');
         $template->elementId = (string) $model->id;
-        // Contao's <base> resolves fragment-only form actions against the site root.
+        // Mit einem reinen Sprungziel würde Contao das Formular wegen des <base>-Tags an die Startseite senden.
         $template->chatPath = '/'.ltrim(str_replace('\\', '/', $request->getRequestUri()), '/');
         $template->requestToken = $csrf->getDefaultTokenValue();
         $settings = SensorChatSettings::read($model, $this->openAiModel);
@@ -72,16 +84,19 @@ class CohAktuellKi extends AbstractContentElementController
         $template->results = null;
         $template->summary = null;
         $template->ticket = '';
+        // Die lokalen Testfunktionen setzen sowohl eine Loopback-Adresse als auch einen lokalen Hostnamen voraus.
         $local = in_array($request->server->get('REMOTE_ADDR'), ['127.0.0.1', '::1'], true)
             && in_array($request->getHost(), ['w5neu.local', 'localhost', '127.0.0.1', '[::1]'], true);
         $template->localTest = $local;
         $template->showBillingLink = false;
         $user = $this->tokens?->getToken()?->getUser();
         $owner = is_object($user) ? get_class($user).'|'.$user->getUserIdentifier() : 'guest';
+        // Jedes Inhaltselement führt in der Sitzung einen eigenen Verlauf für den jeweiligen Nutzer oder Gast.
         $chat = new SensorConversation($request->getSession(), 'coh_ki_'.$model->id, $owner, $settings);
         $draft = '';
         $action = $request->request->get('coh_action', 'ask');
 
+        // Bei mehreren Chats auf einer Seite verarbeitet nur das angesprochene Element das Formular.
         if ($request->isMethod('POST') && $request->request->get('coh_ki_element') === (string) $model->id) {
             $question = trim((string) $request->request->get('coh_ki_question', ''));
             $token = new CsrfToken(
@@ -104,6 +119,7 @@ class CohAktuellKi extends AbstractContentElementController
                     try {
                         if ($action === 'ask') {
                             $now = new \DateTimeImmutable();
+                            // Die optionale Feldsuche liest aktuelle JSON-Werte. Die eigentliche Auswertung erfolgt erst nach Bestätigung.
                             $includeJson = $local && $request->request->get('coh_json') === '1';
                             $proposal = $this->askOpenAi($question, $now, $chat->context(), $settings, $includeJson);
                             $chat->append([
@@ -113,14 +129,17 @@ class CohAktuellKi extends AbstractContentElementController
                             ]);
                             $draft = '';
                         } else {
+                            // Das Ticket gilt nur für die aktuelle Frage und verfällt nach der eingestellten Freigabedauer.
                             $state = $chat->current();
                             if (!$local || empty($state['ticket']) || $state['expires'] <= time()
                                 || $state['question'] !== $question || $state['ticket'] !== $request->request->get('coh_ticket')) {
                                 $template->error = 'Vorschlag abgelaufen. Bitte die Frage erneut senden.';
                             } elseif ($action === 'execute' && $state['results'] === null) {
+                                // Die ursprüngliche Bezugszeit hält Angaben wie „gestern“ auch über Mitternacht hinweg eindeutig.
                                 $now = (new \DateTimeImmutable($state['reference']))->setTimezone(new \DateTimeZone(date_default_timezone_get()));
                                 try {
                                     $confirmed = $state['proposal'];
+                                    // Den Plan mit dem aktuellen Katalog neu erstellen und nur bei Übereinstimmung mit der Vorschau ausführen.
                                     $current = SensorHistoryPlan::build($confirmed['series'], $this->catalog(false, $confirmed['plan']), $now);
                                     if ($current !== $confirmed['plan']) {
                                         throw new \InvalidArgumentException();
@@ -160,6 +179,7 @@ class CohAktuellKi extends AbstractContentElementController
             }
         }
 
+        // Bei einem Fehler bleibt der Entwurf neben dem bisherigen Gesprächsstand erhalten.
         $template->history = $chat->history();
         $template->draft = $draft;
         if ($current = $chat->current()) {
@@ -176,7 +196,11 @@ class CohAktuellKi extends AbstractContentElementController
         return $response;
     }
 
-    /** @return array{string, bool} Fehlermeldung und Sichtbarkeit des Abrechnungslinks */
+    /**
+     * Unterscheidet fehlendes Guthaben vom vorübergehenden Anfragelimit, da beide zu HTTP 429 führen können.
+     *
+     * @return array{string, bool} Fehlermeldung und Sichtbarkeit des Abrechnungslinks
+     */
     private function getApiError(ClientExceptionInterface $exception): array
     {
         $response = $exception->getResponse();
@@ -197,6 +221,10 @@ class CohAktuellKi extends AbstractContentElementController
         return [$message, false];
     }
 
+    /**
+     * Prüft vor dem Auslesen der Inhalte, ob OpenAI die Antwort vollständig erzeugt hat.
+     * Auch bei erfolgreicher HTTP-Anfrage kann etwa das Ausgabelimit die Antwort abbrechen.
+     */
     private static function checkResponse(array $response, int $limit): void
     {
         if (($response['status'] ?? '') === 'completed') {
@@ -212,6 +240,10 @@ class CohAktuellKi extends AbstractContentElementController
         });
     }
 
+    /**
+     * Sendet die gespeicherten Ergebnisse zusammen mit Frage, Bezugszeit und Messplan an OpenAI.
+     * Die Zusammenfassung verwendet damit dieselbe Auswertung, ohne erneut Messwerte abzurufen.
+     */
     private function summarize(array $state, array $settings): string
     {
         $response = $this->httpClient->request('POST', 'https://api.openai.com/v1/responses', [
@@ -253,6 +285,12 @@ PROMPT,
         throw new SensorAiResponseException('Keine Auswertung der Messwerte erhalten.');
     }
 
+    /**
+     * Lädt aktive Sensoren aus Contao und ergänzt bei Bedarf die verfügbaren JSON-Felder.
+     *
+     * @param bool $discover Ermittelt die Feldpfade aus den neuesten Werten vom Raspberry.
+     * @param array $approved Bereits geprüfter Messplan für die erneute Prüfung vor der Ausführung.
+     */
     private function catalog(bool $discover, array $approved = []): array
     {
         $catalog = $this->connection->fetchAllAssociative(
@@ -261,7 +299,7 @@ PROMPT,
             ['1'],
         );
         if (!$discover) {
-            // Reuse only server-side approved paths. A missing field at execution is unknown.
+            // Nur die Pfade aus dem serverseitig gespeicherten Plan übernehmen. Fehlende Feldwerte bleiben unbekannt.
             foreach ($approved as $series) {
                 if (($series['jsonPath'] ?? '') === '') continue;
                 foreach ($catalog as $i => $sensor) {
@@ -272,7 +310,7 @@ PROMPT,
             return $catalog;
         }
 
-        // The collector can store arrays regardless of the configured scalar type.
+        // Auch bei einem einfachen konfigurierten Datentyp kann der Collector Arrays speichern.
         $ids = array_column(array_filter($catalog, static fn ($s) => $s['outputMode'] !== 'counter'
             && $s['sensorID'] !== '' && !str_contains($s['sensorID'], ',')), 'sensorID');
         foreach (array_chunk($ids, 40) as $batch) {
@@ -295,6 +333,10 @@ PROMPT,
         return $catalog;
     }
 
+    /**
+     * Klärt mehrdeutige Verbrauchsfragen und prüft den KI-Vorschlag anhand des Sensorkatalogs.
+     * Bei einer Rückfrage bleiben die Messreihen und der ausführbare Plan leer.
+     */
     private function askOpenAi(string $question, \DateTimeImmutable $now, array $context = [], ?array $settings = null, bool $discover = false): array
     {
         $settings ??= SensorChatSettings::read(null, $this->openAiModel);
@@ -309,6 +351,7 @@ PROMPT,
                     .(count($choices) === 2 ? 'Du kannst auch „beides“ antworten.' : 'Du kannst mehrere auswählen.'),
             ];
         }
+        // „Beides“ und „alle“ beziehen sich auf die zuletzt angebotenen Messgrößen.
         $previous = $context[array_key_last($context)] ?? [];
         $requested = $previous['auswahl'] ?? [];
         $all = $requested && preg_match('/^\s*(?:bitte\s+)?(beides?|alle)(?:\s+bitte)?[.!?\s]*$/iu', $question, $reply);
@@ -318,12 +361,14 @@ PROMPT,
         if ($all && array_diff_key($requested, array_column($catalog, null, 'sensorID'))) {
             throw new SensorAiResponseException('Die Auswahl hat sich geändert. Bitte nenne die gewünschten Messgrößen erneut.');
         }
+        // Bei einem ungültigen Plan erhält die KI den Prüfhinweis für den nächsten Versuch.
         $feedback = null;
         for ($attempt = 0; $attempt <= $settings['coh_ki_retries']; ++$attempt) {
             $input = $this->requestProposal($question, $catalog, $now, $feedback, $context, $settings);
             try {
                 $plan = SensorHistoryPlan::build($input['series'], $catalog, $now);
                 if ($all && $plan) {
+                    // Für einen Vergleich müssen alle angebotenen Zähler dieselben Zeitfenster und jeweils eine Differenz liefern.
                     $ids = array_column($plan, 'id');
                     foreach ($plan as $entry) {
                         if ($entry['operations'] !== ['delta'] || $entry['windows'] !== $plan[0]['windows']
@@ -345,6 +390,10 @@ PROMPT,
         throw new SensorAiResponseException('Kein eindeutiger Abfrageplan. '.$feedback);
     }
 
+    /**
+     * Fordert für einen einzelnen Versuch einen strukturierten Messvorschlag oder eine Rückfrage an.
+     * Das JSON-Schema legt die Form fest. Die fachliche Prüfung übernimmt anschließend askOpenAi().
+     */
     private function requestProposal(string $question, array $sensors, \DateTimeImmutable $now, ?string $feedback, array $context, array $settings): array
     {
         $response = $this->httpClient->request('POST', 'https://api.openai.com/v1/responses', [

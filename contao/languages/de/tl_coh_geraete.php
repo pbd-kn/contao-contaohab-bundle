@@ -41,3 +41,10 @@ $GLOBALS['TL_LANG']['tl_coh_geraete']['geraeteDescription'] = ['Gerätebeschreib
 /**
  * References für selectboxen
  */
+
+$GLOBALS['TL_LANG']['tl_coh_geraete']['poll_legend'] = 'Abfrageintervall und Ruhezeit';
+$GLOBALS['TL_LANG']['tl_coh_geraete']['pollInterval'] = ['Abfrageintervall in Sekunden', 'Mit PollScheduler gilt bei 0 das globale Intervall pollTime (in Minuten).'];
+$GLOBALS['TL_LANG']['tl_coh_geraete']['pollQuietTime'] = ['Individuelle Ruhezeit aktivieren', 'Ohne Ruhezeit sind Abfragen rund um die Uhr möglich. Beginn und Ende müssen verschieden sein.'];
+$GLOBALS['TL_LANG']['tl_coh_geraete']['pollQuietFrom'] = ['Beginn der Ruhezeit', 'Uhrzeit im Format HH:MM, z. B. 22:00.'];
+$GLOBALS['TL_LANG']['tl_coh_geraete']['pollQuietTo'] = ['Ende der Ruhezeit', 'Uhrzeit im Format HH:MM, z. B. 06:00.'];
+$GLOBALS['TL_LANG']['tl_coh_geraete']['invalidPollTime'] = 'Bitte eine Uhrzeit zwischen 00:00 und 23:59 eingeben.';
