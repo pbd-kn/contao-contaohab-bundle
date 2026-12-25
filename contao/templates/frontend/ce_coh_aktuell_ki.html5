@@ -94,10 +94,10 @@ $formAction = isset($this->chatPath) ? ' action="'.$escape($this->chatPath).'#'.
 <?php foreach ($this->history ?? [] as $turn): ?>
   <section class="coh-ki-turn">
     <p class="coh-ki-user"><?= nl2br($escape($turn['question'])) ?></p>
-    <?php if ($turn['summary'] !== null || $turn['results'] === null): ?>
+    <?php if ($turn['summary'] !== null || ($turn['results'] === null && (!$turn['proposal']['series'] || $this->testMode || !$this->executionEnabled))): ?>
       <p class="coh-ki-reply"><?php if ($turn['results'] === null && $turn['proposal']['series']): ?><strong>Vorschau</strong><br><?php endif; ?><?= nl2br($escape($turn['summary'] ?? $turn['proposal']['antwort'])) ?></p>
     <?php endif; ?>
-    <?php if ($turn['results'] !== null): ?>
+    <?php if ($turn['results'] !== null && ($this->testMode || $turn['summary'] === null)): ?>
       <details<?= $turn['summary'] === null ? ' open' : '' ?>>
         <summary>Messwerte zu dieser Frage</summary>
         <?php $renderTables($turn['results']); ?>
@@ -124,11 +124,11 @@ $formAction = isset($this->chatPath) ? ' action="'.$escape($this->chatPath).'#'.
     <h3>KI-Auswertung</h3>
     <p><?= nl2br($escape($this->summary)) ?></p>
   </section>
-<?php elseif ($this->result !== null && $this->results === null): ?>
+<?php elseif ($this->result !== null && $this->results === null && (!$this->result['plan'] || $this->testMode || !$this->executionEnabled)): ?>
   <h3><?= $this->result['plan'] ? 'Geplante Abfrage' : 'Antwort der KI' ?></h3>
   <p><?= nl2br($escape($this->result['antwort'])) ?></p>
 <?php endif; ?>
-<?php if (!empty($this->result['plan'])): ?>
+<?php if (!empty($this->result['plan']) && ($this->testMode || !$this->executionEnabled)): ?>
   <details>
     <summary><?= $this->results === null ? 'Zeiträume und Berechnung prüfen' : 'Abfrage und Berechnung ansehen' ?></summary>
     <?php if ($this->results !== null): ?>
@@ -147,13 +147,13 @@ $formAction = isset($this->chatPath) ? ' action="'.$escape($this->chatPath).'#'.
   </details>
 <?php endif; ?>
 <?php if ($this->executionEnabled && !empty($this->result['plan'])): ?>
-  <?php if ($this->results !== null): ?>
+  <?php if ($this->results !== null && ($this->testMode || $this->summary === null)): ?>
     <h3>Auswertung der Raspberry-Messwerte</h3>
     <?php $renderTables($this->results); ?>
   <?php endif; ?>
-  <?php if (!$this->ticket && $this->summary === null): ?>
+  <?php if ($this->testMode && !$this->ticket && $this->summary === null): ?>
     <small>Die Freigabe ist abgelaufen. Stelle die Frage erneut, um die Daten neu abzurufen.</small>
-  <?php elseif ($this->summary === null): ?>
+  <?php elseif ($this->testMode && $this->summary === null): ?>
     <form method="post"<?= $formAction ?>>
       <input type="hidden" name="REQUEST_TOKEN" value="<?= $escape($this->requestToken) ?>">
       <input type="hidden" name="coh_ki_element" value="<?= $escape($this->elementId) ?>">
@@ -174,11 +174,8 @@ $formAction = isset($this->chatPath) ? ' action="'.$escape($this->chatPath).'#'.
   <input type="hidden" name="coh_ki_element" value="<?= $escape($this->elementId) ?>">
   <label for="coh-ki-question-<?= $escape($this->elementId) ?>"><?= $this->result ? 'Folgefrage oder neue Frage' : 'Frage zu meinen Sensoren' ?></label>
   <textarea id="coh-ki-question-<?= $escape($this->elementId) ?>" name="coh_ki_question" rows="3" maxlength="<?= (int) $this->maxQuestionLength ?>" required><?= $escape($this->draft ?? '') ?></textarea>
-  <?php if ($this->executionEnabled): ?>
-    <label><input type="checkbox" name="coh_json" value="1"> JSON-Felder einbeziehen</label>
-    <small>Für diese Frage liest Contao aktuelle Raspberry-Werte vor der Vorschau und sendet die erkannten Feldnamen an OpenAI.</small>
-  <?php endif; ?>
   <small>Für die Antwort werden Frage, Sensorkatalog und Gesprächskontext an OpenAI gesendet.
+    <?php if ($this->executionEnabled): ?>Der Katalog enthält erkannte JSON-Feldnamen aus aktuellen Raspberry-Werten. Für die KI-Auswertung werden auch die abgefragten Messwerte übermittelt.<?php endif; ?>
     Gespeicherte Gesprächsrunden bis zu <?= (int) ($this->chatTurns ?? 10) ?>.
     Der Verlauf verfällt nach <?= (int) ($this->idleMinutes ?? 30) ?> Minuten Inaktivität.</small>
   <button type="submit" name="coh_action" value="ask">Frage senden</button>

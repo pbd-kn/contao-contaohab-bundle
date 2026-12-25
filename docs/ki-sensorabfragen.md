@@ -1,12 +1,12 @@
 # KI-Sensorabfragen in Contao
 
-Die Vorschau zeigt die tatsächlichen Sensor-IDs, Operationen und Zeiträume. Die KI wählt diese aus dem Katalog aktiver Sensoren beim Senden der Frage. Sie liefert keine ausführbaren SQL-Anweisungen. Eine Antwort ohne Messplan ist eine Rückfrage und erhält keine Ausführungsfreigabe. Bei ungültigen Plänen sind bis zu zwei Korrekturanfragen an das Modell möglich.
+Die KI wählt Sensoren, Operationen und Zeiträume aus dem Katalog aktiver Sensoren beim Senden der Frage. Contao prüft den Messplan, ruft die Werte direkt vom Raspberry ab und lässt sie von der KI auswerten. Eine Antwort ohne Messplan ist eine Rückfrage. Bei ungültigen Plänen sind bis zu zwei Korrekturanfragen an das Modell möglich. Der KI-Testmodus zeigt zusätzlich den Messplan und die Messwerttabellen und erlaubt die schrittweise Ausführung.
 
 Nur angemeldete Contao-Frontend-Mitglieder sehen den Chat und können Fragen stellen. Eine reine Backend-Anmeldung reicht nicht aus. Bereits die Vorschau kann OpenAI-Kosten verursachen.
 
 Für Messwertabruf, JSON-Feldsuche und KI-Auswertung in der jeweiligen Contao-Installation in `.env.local` die Zeile `COH_KI_EXECUTION_ENABLED=true` ergänzen und den Contao-Cache leeren. Ohne Eintrag oder mit `false` bleiben nur Fragen und Vorschau verfügbar. Das gilt auch lokal.
 
-Das Contao-Element bindet den Plan standardmäßig für 15 Minuten an Frage, Sitzung und Element. Vor dem bestätigten Abruf baut es den Plan mit derselben Bezugszeit aus dem aktuellen Katalog erneut auf. Ein geänderter Plan benötigt eine neue Anfrage.
+Im KI-Testmodus bindet das Contao-Element den Plan standardmäßig für 15 Minuten an Frage, Sitzung und Element. Vor dem bestätigten Abruf baut es den Plan mit derselben Bezugszeit aus dem aktuellen Katalog erneut auf. Ein geänderter Plan benötigt eine neue Anfrage.
 
 ## Konfiguration im Inhaltselement
 
@@ -22,8 +22,9 @@ Im Backend unter **Artikel** das KI-Inhaltselement bearbeiten. Die Palette speic
 | | Gesprächsrunden | 10 |
 | | Kontextlänge je früherer Antwort | 1.500 Zeichen |
 | | Inaktivität und Freigabefrist | 30 und 15 Minuten |
+| | KI-Testmodus | Aus (direkte Abfrage und KI-Auswertung) |
 
-Beim Update die zehn neuen Felder `coh_ki_*` über die Contao-Datenbankaktualisierung anlegen und den Cache erneuern. Für Redakteure mit eingeschränkten Rechten die gewünschten Felder in den Contao-Berechtigungen freigeben. Änderungen am Inhaltselement gelten beim nächsten Aufruf.
+Beim Update das neue Feld `coh_ki_test_mode` über die Contao-Datenbankaktualisierung anlegen und den Cache erneuern. Für Redakteure mit eingeschränkten Rechten die gewünschten Felder in den Contao-Berechtigungen freigeben. Änderungen am Inhaltselement gelten beim nächsten Aufruf.
 
 ## Daten und Berechnungen
 
@@ -36,9 +37,9 @@ Beim Update die zehn neuen Felder `coh_ki_*` über die Contao-Datenbankaktualisi
 
 ### JSON-Felder abfragen
 
-Bei freigeschalteter Ausführung im Chat für jede gewünschte Frage **JSON-Felder einbeziehen** aktivieren. Dann liest Contao bereits beim Senden die aktuellen Werte aktiver Sensoren außer Zählern. OpenAI erhält für die Planung nur die erkannten Feldpfade zusätzlich zum üblichen Katalog. Auch Feldnamen können sensible Angaben enthalten. Ohne Häkchen bleibt die Vorschau ohne Raspberry-Abruf.
+Bei freigeschalteter Ausführung liest Contao bei jeder Frage automatisch die aktuellen Werte aktiver Sensoren außer Zählern. OpenAI erhält für die Planung die erkannten Feldpfade zusätzlich zum üblichen Katalog. Auch Feldnamen können sensible Angaben enthalten.
 
-Beispielfragen sind „Wie hoch ist der Ladezustand battery.soc?“ und „Wie hoch waren gestern Minimum, Maximum und Mittelwert von cells.0.value?“. Der Index 0 bezeichnet das erste Array-Element. Den Pfad in der Vorschau prüfen und die Abfrage bestätigen. Mehrere aktuelle Felder desselben Sensors stammen aus demselben Abruf.
+Beispielfragen sind „Wie hoch ist der Ladezustand battery.soc?“ und „Wie hoch waren gestern Minimum, Maximum und Mittelwert von cells.0.value?“. Der Index 0 bezeichnet das erste Array-Element. Im Testmodus lässt sich der Pfad in der Vorschau prüfen. Mehrere aktuelle Felder desselben Sensors stammen aus demselben Abruf.
 
 Auswählbar sind bis zu 512 einfache Felder pro aktuellem Datensatz mit bis zu zwölf Ebenen. Schlüssel mit Punkten und typische Zugangsdatenfelder werden ausgelassen. Nur historisch vorhandene Pfade sind nicht auswählbar. Fehlende oder ungültige Daten ergeben bei Einzelabfragen „unbekannt“. Zeitraumberechnungen berücksichtigen nur vorhandene Feldwerte. Zählerdifferenzen sind für JSON ausgeschlossen.
 
@@ -48,13 +49,13 @@ Einheiten kommen aus Begleitfeldern wie `powerUnit`, `power_unit` oder `unit` ne
 
 ## Prüfung und Betrieb
 
-Die Tabelle ist das berechnete Ergebnis. Die freiwillige sprachliche Zusammenfassung ist Modelltext. Eine Fehlinterpretation der Frage oder ein falscher Sensor trotz gültigem Plan ist weiterhin möglich. Sensor, Rechenart und Zeitfenster in der Vorschau prüfen. Insbesondere komplexe Bedingungen, beliebige Formeln, Korrelationen und freie JSON-Pfade sind keine unterstützten Rechenarten.
+Die Tabelle im Testmodus ist das berechnete Ergebnis. Die sprachliche Zusammenfassung ist Modelltext. Eine Fehlinterpretation der Frage oder ein falscher Sensor trotz gültigem Plan ist weiterhin möglich. Sensor, Rechenart und Zeitfenster lassen sich im Testmodus prüfen. Insbesondere komplexe Bedingungen, beliebige Formeln, Korrelationen und freie JSON-Pfade sind keine unterstützten Rechenarten.
 
 ## Gesprächsverlauf
 
 Pro Sitzung, angemeldetem Benutzer und Inhaltselement bleibt die konfigurierte Anzahl Gesprächsrunden erhalten. „Neues Gespräch“ löscht den Verlauf und die letzte Freigabe. Nach Ablauf der Inaktivitätsfrist verwirft der Controller den Verlauf beim nächsten Aufruf. Eine früher ablaufende Symfony-Sitzung beendet das Gespräch ebenfalls. Die Ausführungsfreigabe gilt nur für die neueste Frage.
 
-Zur Planung erhält OpenAI Frage, Katalog mit Kommentaren, Kalenderdaten und bisherigen Kontext mit Bezugszeiten, Messplänen, Rückfragen und gekürzten Antworten. Messwerttabellen bleiben dabei in der Sitzung. Die freiwillige Auswertung übermittelt Frage, Messplan, Bezugszeit und die aktuellen Ergebnisdaten mit Sensorbezeichnung. Texte aus bestätigten Auswertungen können Zahlen enthalten und werden bei Folgefragen als Kontext verwendet. Keine Zugangsdaten in Sensorkommentare eintragen.
+Zur Planung erhält OpenAI Frage, Katalog mit Kommentaren, Kalenderdaten und bisherigen Kontext mit Bezugszeiten, Messplänen, Rückfragen und gekürzten Antworten. Messwerttabellen bleiben dabei in der Sitzung. Die Auswertung übermittelt Frage, Messplan, Bezugszeit und die aktuellen Ergebnisdaten mit Sensorbezeichnung. Texte aus Auswertungen können Zahlen enthalten und werden bei Folgefragen als Kontext verwendet. Keine Zugangsdaten in Sensorkommentare eintragen.
 
 Bei einer unspezifischen Verbrauchsfrage kann das Element anhand der Titel aktiver historischer Zähler lokal eine Auswahl anbieten. Bei „Beides“ prüft es dann Sensor-IDs und übereinstimmende Zeitfenster. Eine neue Frage ersetzt die letzte Freigabe. Das Element stellt selbst keine öffentliche Benutzerverwaltung oder Kostenbegrenzung bereit.
 
@@ -68,4 +69,4 @@ php tests/SensorSqlProposalTest.php
 
 Der Dialogtest prüft die Formularschritte, die Trennung von Sitzungen und die Ablaufzeiten. Der letzte Test prüft die vorhandenen SQL-Hilfsfunktionen. Die frühere sprachabhängige Zweitagesprüfung und die freie SQL-Generierung werden vom Frontend nicht mehr aufgerufen.
 
-Bei Installation des Bundle-Stands den Contao-Cache leeren und den Composer-Autoloader bei Bedarf aktualisieren. Keine neue Raspberry-Datei, kein Neustart und keine Änderungen an den Assets oder am Datenbankschema erforderlich. Voraussetzung sind die bereits verwendeten Endpunkte sensorvalues.php und sqlquery.php.
+Bei Installation des Bundle-Stands die Contao-Datenbank aktualisieren, den Cache leeren und den Composer-Autoloader bei Bedarf aktualisieren. Voraussetzung sind die bereits verwendeten Endpunkte sensorvalues.php und sqlquery.php.

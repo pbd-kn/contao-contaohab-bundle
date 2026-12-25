@@ -3,7 +3,8 @@
 declare(strict_types=1);
 
 $GLOBALS['TL_LANG']['tl_coh_cfgcollect']['sensorID'] = ['Konfigurations-ID', 'Für die JSON-Heizung pollTimeHeizung verwenden.'];
-$GLOBALS['TL_LANG']['tl_coh_cfgcollect']['cfgValue'] = ['Wert', 'pollTimeHeizung in ganzen Minuten (1–1440).'];
+$GLOBALS['TL_LANG']['tl_coh_cfgcollect']['cfgValue'] = ['Wert', 'pollTimeHeizung in Minuten (1–1440). Historie: 0 = aus, 1 = an. Altersgrenzen aufsteigend in Tagen, letzte Grenze in Jahren.'];
+$GLOBALS['TL_LANG']['tl_coh_cfgcollect']['historyRange'] = 'Bitte eine ganze Zahl zwischen %d und %d eingeben.';
 
 $GLOBALS['TL_LANG']['tl_coh_cfgcollect']['beschreibung'] = ['Beschreibung', 'Freie Beschreibung des Parameters; die Steuerung verwendet cfgID.'];
 

@@ -148,6 +148,20 @@ class tl_coh_cfgcollect
     public function validateHeatingInterval($value, DataContainer $dc)
     {
         $key = Input::post('cfgID') ?? $dc->activeRecord->cfgID ?? '';
+        $limits = [
+            'historyEnabled' => [0, 1],
+            'historyRawDays' => [1, 36497],
+            'historyQuarterDays' => [2, 36498],
+            'historyHourlyDays' => [3, 36499],
+            'historySixHourYears' => [1, 100],
+        ];
+        if (isset($limits[$key])) {
+            [$min, $max] = $limits[$key];
+            if (!preg_match('/^[0-9]{1,5}$/D', (string) $value) || (int) $value < $min || (int) $value > $max) {
+                throw new \Exception(sprintf($GLOBALS['TL_LANG']['tl_coh_cfgcollect']['historyRange'], $min, $max));
+            }
+            return (string) (int) $value;
+        }
         if ($key === 'pollTimeHeizung' && false === filter_var($value, FILTER_VALIDATE_INT, [
             'options' => ['min_range' => 1, 'max_range' => 1440],
         ])) {

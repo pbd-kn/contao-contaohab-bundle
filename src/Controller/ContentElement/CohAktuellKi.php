@@ -31,8 +31,8 @@ use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /**
- * Steuert den Sensorchat. Eine Frage führt zunächst zu einer Rückfrage oder einer Vorschau.
- * Nur angemeldete Mitglieder können Fragen stellen und freigegebene Messpläne bestätigen.
+ * Steuert den Sensorchat mit direkter Auswertung oder schrittweiser Vorschau im Testmodus.
+ * Nur angemeldete Mitglieder können Fragen stellen und Messpläne ausführen.
  */
 #[AsContentElement(self::TYPE, category: 'COH', template: 'ce_coh_aktuell_ki')]
 class CohAktuellKi extends AbstractContentElementController
@@ -93,6 +93,7 @@ class CohAktuellKi extends AbstractContentElementController
         $template->summary = null;
         $template->ticket = '';
         $template->executionEnabled = $this->executionEnabled;
+        $template->testMode = $settings['coh_ki_test_mode'];
         $template->showBillingLink = false;
         $owner = get_class($user).'|'.$user->getUserIdentifier();
         $chat = new SensorConversation($request->getSession(), 'coh_ki_'.$model->id, $owner, $settings);
@@ -122,19 +123,30 @@ class CohAktuellKi extends AbstractContentElementController
                     try {
                         if ($action === 'ask') {
                             $now = new \DateTimeImmutable();
-                            // Die optionale Feldsuche liest aktuelle JSON-Werte. Die eigentliche Auswertung erfolgt erst nach Bestätigung.
-                            $includeJson = $this->executionEnabled && $request->request->get('coh_json') === '1';
-                            $proposal = $this->askOpenAi($question, $now, $chat->context(), $settings, $includeJson);
-                            $chat->append([
-                                'ticket' => $this->executionEnabled && $proposal['plan'] ? bin2hex(random_bytes(16)) : '',
+                            $proposal = $this->askOpenAi($question, $now, $chat->context(), $settings, $this->executionEnabled);
+                            $state = [
+                                'ticket' => $this->executionEnabled && $settings['coh_ki_test_mode'] && $proposal['plan'] ? bin2hex(random_bytes(16)) : '',
                                 'question' => $question, 'proposal' => $proposal, 'expires' => time() + 60 * $settings['coh_ki_approval_minutes'], 'created' => time(),
                                 'reference' => $now->format('c'), 'results' => null, 'summary' => null,
-                            ]);
+                            ];
+                            $chat->append($state);
                             $draft = '';
+                            if ($this->executionEnabled && !$settings['coh_ki_test_mode'] && $proposal['plan']) {
+                                try {
+                                    $state['results'] = SensorHistoryEvaluation::run($proposal['plan'], $this->raspberry);
+                                    $chat->update($state);
+                                } catch (\RuntimeException $error) {
+                                    $template->error = $error->getMessage();
+                                }
+                                if ($state['results'] !== null) {
+                                    $state['summary'] = $this->summarize($state, $settings);
+                                    $chat->update($state);
+                                }
+                            }
                         } else {
                             // Das Ticket gilt nur für die aktuelle Frage und verfällt nach der eingestellten Freigabedauer.
                             $state = $chat->current();
-                            if (!$this->executionEnabled || empty($state['ticket']) || $state['expires'] <= time()
+                            if (!$this->executionEnabled || !$settings['coh_ki_test_mode'] || empty($state['ticket']) || $state['expires'] <= time()
                                 || $state['question'] !== $question || $state['ticket'] !== $request->request->get('coh_ticket')) {
                                 $template->error = 'Vorschlag abgelaufen. Bitte die Frage erneut senden.';
                             } elseif ($action === 'execute' && $state['results'] === null) {

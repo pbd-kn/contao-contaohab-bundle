@@ -22,7 +22,7 @@ use Contao\System;
 $GLOBALS['TL_DCA']['tl_content']['palettes']['ce_coh_aktuell_ki'] =
     '{type_legend},type,headline;'.
     '{coh_ki_model_legend},coh_ki_model,coh_ki_service_tier,coh_ki_timeout,coh_ki_plan_tokens,coh_ki_summary_tokens,coh_ki_retries;'.
-    '{coh_ki_chat_legend},coh_ki_question_length,coh_ki_turns,coh_ki_context_length,coh_ki_idle_minutes,coh_ki_approval_minutes;'.
+    '{coh_ki_chat_legend},coh_ki_question_length,coh_ki_turns,coh_ki_context_length,coh_ki_idle_minutes,coh_ki_approval_minutes,coh_ki_test_mode;'.
     '{protected_legend:hide},protected;{expert_legend:hide},cssID;{invisible_legend:hide},invisible,start,stop';
 
 $GLOBALS['TL_DCA']['tl_content']['fields']['coh_ki_model'] = [
@@ -54,6 +54,14 @@ foreach (SensorChatSettings::LIMITS as $field => [$default, $min, $max]) {
         'sql' => "smallint(5) unsigned NOT NULL default '$default'",
     ];
 }
+
+$GLOBALS['TL_DCA']['tl_content']['fields']['coh_ki_test_mode'] = [
+    'label' => &$GLOBALS['TL_LANG']['tl_content']['coh_ki_test_mode'],
+    'exclude' => true,
+    'inputType' => 'checkbox',
+    'eval' => ['tl_class' => 'w50 m12'],
+    'sql' => "char(1) NOT NULL default ''",
+];
 
 /**
  * Content elements Coh EKD Bilder

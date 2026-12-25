@@ -155,6 +155,18 @@ final class SensorHistoryEvaluation
             $value = $read($point);
             if ($value === null) continue;
             $lastTime = date('d.m.Y H:i:s P', (int) $point['tstamp']);
+            if (!$counter && isset($point['sample_count']) && ($series['jsonPath'] ?? '') === '') {
+                if (!$count) {
+                    $first = (float) $point['sample_first'];
+                    $firstTime = date('d.m.Y H:i:s P', (int) $point['first_stamp']);
+                }
+                $last = $value;
+                $count += (int) $point['sample_count'];
+                $sum += (float) $point['sample_sum'];
+                $min = min($min ?? INF, (float) $point['sample_min']);
+                $max = max($max ?? -INF, (float) $point['sample_max']);
+                continue;
+            }
             if (++$count === 1) {
                 $first = $value;
                 $firstTime = $lastTime;

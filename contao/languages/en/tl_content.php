@@ -13,6 +13,7 @@ $GLOBALS['TL_LANG']['tl_content']['coh_ki_service_tiers'] = [
 
 $GLOBALS['TL_LANG']['tl_content']['coh_ki_model_legend'] = 'AI model and requests';
 $GLOBALS['TL_LANG']['tl_content']['coh_ki_chat_legend'] = 'Questions and conversation history';
+$GLOBALS['TL_LANG']['tl_content']['coh_ki_test_mode'] = ['AI test mode', 'Shows the measurement plan and Raspberry results and requires confirmation for the query and AI summary.'];
 $GLOBALS['TL_LANG']['tl_content']['coh_ki_model'] = ['OpenAI model', 'Model ID for this element. Leave blank to use OPENAI_MODEL from the server. Do not enter an API key here.'];
 $GLOBALS['TL_LANG']['tl_content']['coh_ki_timeout'] = ['Timeout in seconds', 'Maximum duration of each OpenAI request (5–300 seconds).'];
 $GLOBALS['TL_LANG']['tl_content']['coh_ki_plan_tokens'] = ['Output tokens for the measurement plan', 'Maximum tokens for planning (256–32,000).'];

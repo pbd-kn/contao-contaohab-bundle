@@ -29,6 +29,7 @@ final class SensorChatSettings
         $settings = ['model' => $model !== '' ? $model : trim((string) $defaultModel)];
         $tier = $element->coh_ki_service_tier ?? 'auto';
         $settings['service_tier'] = in_array($tier, self::SERVICE_TIERS, true) ? $tier : 'auto';
+        $settings['coh_ki_test_mode'] = (bool) ($element->coh_ki_test_mode ?? false);
         foreach (self::LIMITS as $field => [$default, $min, $max]) {
             $value = filter_var($element->$field ?? null, FILTER_VALIDATE_INT, [
                 'options' => ['min_range' => $min, 'max_range' => $max],

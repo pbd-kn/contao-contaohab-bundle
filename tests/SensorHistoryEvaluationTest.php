@@ -131,6 +131,7 @@ $view->error = $view->summary = null;
 $view->requestToken = $view->ticket = 'test';
 $view->elementId = '1';
 $view->executionEnabled = true;
+$view->testMode = true;
 $view->maxQuestionLength = 2000;
 foreach ($cases as $question => [, $expected]) {
     $requests = $http->getRequestsCount();

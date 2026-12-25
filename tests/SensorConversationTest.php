@@ -75,6 +75,12 @@ namespace {
             return new MockResponse(json_encode(['ok' => true, 'results' => [['rows' => [$base]]]]));
         }
         parse_str(parse_url($url, PHP_URL_QUERY), $q);
+        if (isset($q['latest'])) {
+            return new MockResponse(json_encode(['ok' => true, 'rows' => [[
+                'sensorID' => 'json1', 'tstamp' => time(), 'sensorValue' => '{"battery":{"soc":75}}',
+                'sensorEinheit' => 'json', 'outputMode' => '',
+            ]]]));
+        }
         return new MockResponse(json_encode(['ok' => true, 'rows' => [[
             'sensorID' => $q['sensorIDs'], 'tstamp' => $q['from'], 'sensorValue' => 123,
             'sensorEinheit' => 'l', 'outputMode' => 'counter',
@@ -103,6 +109,7 @@ namespace {
         };
         $model = new ContentModel();
         $model->id = $id;
+        if ($id !== 4) $model->coh_ki_test_mode = '1';
         if ($id === 3) {
             $model->coh_ki_model = 'model-three';
             $model->coh_ki_service_tier = 'flex';
@@ -183,6 +190,14 @@ namespace {
     $tokens->setToken(null);
     $check($ticket && $run('execute', 'Zähler', $ticket)->html === '', 'Ausloggen sperrt gültiges Ticket');
     $tokens->setToken($login);
+    $db->executeStatement("INSERT INTO tl_coh_sensors VALUES ('json1','Batterie','json','json','','1','','1')");
+    $before = $pi->getRequestsCount();
+    $normal = $run('ask', 'Zähler', id: 4);
+    $check($normal->summary === 'Ergebnis <script>' && $normal->results !== null && !$normal->ticket, 'Direkte Abfrage und KI-Auswertung');
+    $check($pi->getRequestsCount() === $before + 3 && in_array('battery.soc', array_column($inputs[count($inputs) - 2]['sensorkatalog'], 'jsonPaths')[0], true), 'Automatische JSON-Feldsuche');
+    $check(!str_contains($normal->html, 'coh_json') && !str_contains($normal->html, 'Geplante Abfrage') && !str_contains($normal->html, 'value="execute"') && !str_contains($normal->html, 'Auswertung der Raspberry-Messwerte'), 'Normalmodus zeigt nur KI-Antwort');
+    $before = $pi->getRequestsCount();
+    $check($run('get', id: 4)->summary === $normal->summary && $pi->getRequestsCount() === $before, 'Neuladen ohne erneute Abfrage');
     $controller = new CohAktuellKi($api, $db, $http, new RequestStack(), 'test', 'mock', $tokens);
     $check($run('execute', 'Zähler', $ticket)->error !== null && $pi->getRequestsCount() === $before, 'Schalter sperrt bestehendes Ticket');
     $preview = $run('ask', 'Zähler');

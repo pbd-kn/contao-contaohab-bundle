@@ -82,3 +82,65 @@ if (is_array($report) && !empty($report['devices']) && is_array($report['devices
         <div class="coh-value">Im letzten Raspberry-Datensatz ist noch kein Abfrageprotokoll enthalten.</div>
     </div>
 <?php endif; ?>
+<?php
+$cleanup = $config['historyCleanup'] ?? null;
+$enabled = match ((string) ($config['historyEnabled'] ?? '')) {
+    '1' => 'Aktiv', '0' => 'Deaktiviert', default => 'Status unbekannt',
+};
+$num = static fn ($value): string => number_format((int) $value, 0, ',', '.');
+$berlin = new DateTimeZone('Europe/Berlin');
+$localDate = static fn ($time): DateTimeImmutable => (new DateTimeImmutable('@'.(int) $time))->setTimezone($berlin);
+?>
+<section class="coh-retention" aria-label="Historienbereinigung">
+    <style>
+        .coh-retention { margin: 1.25rem 0; border-top: 1px solid #8885; padding-top: 1rem; }
+        .coh-retention .retention-stats { display: flex; flex-wrap: wrap; gap: .75rem 2rem; margin: .7rem 0; }
+        .coh-retention dd { margin: .2rem 0 0; font-weight: 600; }
+        .coh-retention summary { cursor: pointer; margin: .5rem 0; }
+        .coh-retention table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+        .coh-retention th, .coh-retention td { text-align: right; padding: .45rem; border-bottom: 1px solid #8885; }
+        .coh-retention th:first-child { text-align: left; overflow-wrap: anywhere; }
+    </style>
+    <strong>Historienbereinigung</strong> · <?= $enabled ?>
+    <?php if (!is_array($cleanup)): ?>
+        <p><?= array_key_exists('historyCleanup', $config) ? 'Noch kein abgeschlossener Monatslauf.' : 'Kein Bereinigungsbericht verfügbar.' ?></p>
+    <?php else:
+        $legacy = !isset($cleanup['groups']);
+        $items = is_array($cleanup['sensors'] ?? null) ? $cleanup['sensors'] : [];
+        usort($items, static fn ($a, $b) => ($b['deleted'] ?? 0) <=> ($a['deleted'] ?? 0));
+    ?>
+        <dl class="retention-stats">
+            <div><dt>Letzter Abschluss</dt><dd><?= $localDate($cleanup['completed'])->format('d.m.Y H:i') ?></dd></div>
+            <div><dt>Messwerte vor dem</dt><dd><?= $localDate($cleanup['cutoff'])->format('d.m.Y') ?></dd></div>
+            <div><dt>Gelöschte Messzeilen</dt><dd><?= $num($cleanup['deleted']) ?></dd></div>
+            <?php if (!$legacy): ?>
+                <div><dt>Verdichtete Zeitfenster</dt><dd><?= $num($cleanup['groups']) ?></dd></div>
+                <div><dt>Betroffene Sensoren</dt><dd><?= count($items) ?></dd></div>
+            <?php endif; ?>
+        </dl>
+        <?php if ($legacy): ?>
+            <small>Frühere Bereinigung ohne Sensordetails. Der erste abgeschlossene Cron-Lauf ersetzt diesen Bericht.</small>
+        <?php elseif ($items): ?>
+            <details>
+                <summary>Änderungen je Sensor</summary>
+                <div style="overflow-x:auto">
+                    <table>
+                        <thead><tr><th>Sensor</th><th>Gelöschte Messzeilen</th><th>Verdichtete Zeitfenster</th></tr></thead>
+                        <tbody>
+                        <?php foreach ($items as $item): ?>
+                            <tr>
+                                <th scope="row"><?= htmlspecialchars((string) $item['sensor'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></th>
+                                <td><?= $num($item['deleted']) ?></td>
+                                <td><?= $num($item['groups']) ?></td>
+                            </tr>
+                        <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+                <small>Je Zeitfenster bleiben der letzte Messwert und die Statistik erhalten.</small>
+            </details>
+        <?php else: ?>
+            <small>Der Monatslauf war erfolgreich. Es gab keine Messwerte zu verdichten.</small>
+        <?php endif; ?>
+    <?php endif; ?>
+</section>

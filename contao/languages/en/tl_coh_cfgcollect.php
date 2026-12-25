@@ -3,7 +3,8 @@
 declare(strict_types=1);
 
 $GLOBALS['TL_LANG']['tl_coh_cfgcollect']['sensorID'] = ['Configuration ID', 'Use pollTimeHeizung for JSON heating.'];
-$GLOBALS['TL_LANG']['tl_coh_cfgcollect']['cfgValue'] = ['Value', 'Set pollTimeHeizung in whole minutes (1–1440).'];
+$GLOBALS['TL_LANG']['tl_coh_cfgcollect']['cfgValue'] = ['Value', 'pollTimeHeizung in minutes (1–1440). History: 0 = off, 1 = on. Enter increasing age limits in days, the last in years.'];
+$GLOBALS['TL_LANG']['tl_coh_cfgcollect']['historyRange'] = 'Enter a whole number between %d and %d.';
 
 $GLOBALS['TL_LANG']['tl_coh_cfgcollect']['beschreibung'] = ['Description', 'Free description of the parameter; control uses cfgID.'];
 

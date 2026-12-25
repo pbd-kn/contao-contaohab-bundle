@@ -13,6 +13,7 @@ $GLOBALS['TL_LANG']['tl_content']['coh_ki_service_tiers'] = [
 
 $GLOBALS['TL_LANG']['tl_content']['coh_ki_model_legend'] = 'KI-Modell und Anfragen';
 $GLOBALS['TL_LANG']['tl_content']['coh_ki_chat_legend'] = 'Fragen und Gesprächsverlauf';
+$GLOBALS['TL_LANG']['tl_content']['coh_ki_test_mode'] = ['KI-Testmodus', 'Zeigt den Messplan und die Raspberry-Ergebnisse an und führt die Abfrage und KI-Auswertung erst nach Bestätigung aus.'];
 $GLOBALS['TL_LANG']['tl_content']['coh_ki_model'] = ['OpenAI-Modell', 'Modellkennung für dieses Element. Leer lassen, um OPENAI_MODEL vom Server zu verwenden. Hier keinen API-Schlüssel eintragen.'];
 $GLOBALS['TL_LANG']['tl_content']['coh_ki_timeout'] = ['Zeitlimit in Sekunden', 'Maximale Dauer je OpenAI-Anfrage (5–300 Sekunden).'];
 $GLOBALS['TL_LANG']['tl_content']['coh_ki_plan_tokens'] = ['Ausgabetokens für den Messplan', 'Obergrenze für die Planung (256–32.000 Tokens).'];
