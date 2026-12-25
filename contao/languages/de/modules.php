@@ -25,3 +25,5 @@ $GLOBALS['TL_LANG']['FMD']['contao_hab'] = 'ContaoHab';
 
 $GLOBALS['TL_LANG']['MOD']['Sensor'] = ['Sensoren', 'Sensoren definieren und verwalten.'];
 $GLOBALS['TL_LANG']['MOD']['SensorValues'] = ['Sensorwerte', 'Erfasste Sensorwerte anzeigen.'];
+
+$GLOBALS['TL_LANG']['MOD']['RemotCfg'] = ['Raspberry-Konfiguration', 'Einstellungen für den Raspberry bearbeiten.'];
